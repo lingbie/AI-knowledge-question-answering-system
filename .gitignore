@@ -1,0 +1,105 @@
+# ===========================
+# Python
+# ===========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# 虚拟环境
+venv/
+env/
+ENV/
+.venv/
+backend/venv/
+backend/.venv/
+
+# 测试与覆盖率
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# ===========================
+# Node / 前端
+# ===========================
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.local
+.npm/
+.yarn/
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ===========================
+# 环境变量与密钥
+# ===========================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ===========================
+# 数据文件（原始文档 / 索引 / 缓存）
+# ===========================
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+# 评价集需要纳入版本管理
+!data/eval/*
+*.pkl
+*.faiss
+
+# 上传缓存
+uploads/
+tmp/
+temp/
+
+# ===========================
+# IDE / 编辑器
+# ===========================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ===========================
+# 日志
+# ===========================
+logs/
+*.log
+
+# ===========================
+# Docker / 数据库
+# ===========================
+mysql_data/
+redis_data/
+qdrant_storage/
+docker-compose.override.yml
