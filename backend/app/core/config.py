@@ -1,0 +1,109 @@
+"""应用配置模块
+
+使用 pydantic-settings 从环境变量 / backend/.env 文件加载配置。
+所有配置项与 .env.example 一一对应。
+"""
+from functools import lru_cache
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """全局配置（单例，通过 get_settings() 获取）"""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # ---------- 应用 ----------
+    APP_NAME: str = "knowledge-qa-system"
+    APP_ENV: str = "development"
+    APP_DEBUG: bool = True
+    API_PREFIX: str = "/api"
+
+    # ---------- 安全 / JWT ----------
+    SECRET_KEY: str = "change-me-to-a-random-secret-key"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
+
+    # ---------- CORS ----------
+    # 逗号分隔的来源列表，如 "http://localhost:5173,http://127.0.0.1:5173"
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # ---------- MySQL ----------
+    MYSQL_HOST: str = "127.0.0.1"
+    MYSQL_PORT: int = 3306
+    MYSQL_USER: str = "root"
+    MYSQL_PASSWORD: str = "root"
+    MYSQL_DATABASE: str = "knowledge_qa"
+    DATABASE_URL: str = ""
+
+    # ---------- Redis ----------
+    REDIS_HOST: str = "127.0.0.1"
+    REDIS_PORT: int = 6379
+    REDIS_DB: int = 0
+
+    # ---------- Qdrant ----------
+    QDRANT_HOST: str = "127.0.0.1"
+    QDRANT_PORT: int = 6333
+    QDRANT_COLLECTION: str = "knowledge_chunks"
+    EMBEDDING_DIM: int = 1024
+
+    # ---------- 硅基流动 API ----------
+    SILICONFLOW_API_KEY: str = ""
+    LLM_BASE_URL: str = "https://api.siliconflow.cn/v1"
+    LLM_MODEL: str = "deepseek-ai/DeepSeek-V3"
+    EMBEDDING_MODEL: str = "BAAI/bge-large-zh-v1.5"
+    RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"
+    LLM_MAX_TOKENS: int = 2048
+    LLM_TEMPERATURE: float = 0.3
+
+    # ---------- 检索参数 ----------
+    BM25_TOP_K: int = 20
+    DENSE_TOP_K: int = 20
+    RRF_K: int = 60
+    RRF_TOP_M: int = 15
+    RERANK_TOP_N: int = 5
+
+    # ---------- 文件上传 ----------
+    UPLOAD_DIR: str = "data/raw"
+    MAX_UPLOAD_SIZE_MB: int = 50
+    ALLOWED_FILE_TYPES: str = "pdf,txt"
+
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def _build_database_url(cls, v: str, info) -> str:
+        """未显式配置 DATABASE_URL 时，由 MySQL 字段自动拼接"""
+        if v:
+            return v
+        data = info.data
+        return (
+            f"mysql+pymysql://{data.get('MYSQL_USER', 'root')}:{data.get('MYSQL_PASSWORD', 'root')}"
+            f"@{data.get('MYSQL_HOST', '127.0.0.1')}:{data.get('MYSQL_PORT', 3306)}"
+            f"/{data.get('MYSQL_DATABASE', 'knowledge_qa')}?charset=utf8mb4"
+        )
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def allowed_file_types_list(self) -> list[str]:
+        return [t.strip().lower() for t in self.ALLOWED_FILE_TYPES.split(",") if t.strip()]
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """配置单例入口"""
+    return Settings()
+
+
+settings = get_settings()
