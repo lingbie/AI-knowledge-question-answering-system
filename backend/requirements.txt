@@ -1,4 +1,4 @@
-# Web 框架
+﻿# Web 框架
 fastapi
 uvicorn[standard]
 sse-starlette
@@ -20,7 +20,8 @@ qdrant-client
 
 # 安全 / 认证
 python-jose[cryptography]
-passlib[bcrypt]
+passlib
+bcrypt==4.0.1  # passlib 1.7.4 与 bcrypt>=4.1 不兼容，必须钉住版本
 
 # HTTP 客户端 / 大模型 SDK
 httpx
