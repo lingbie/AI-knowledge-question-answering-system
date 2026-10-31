@@ -4,9 +4,13 @@
 所有配置项与 .env.example 一一对应。
 """
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# 项目根目录：backend/app/core/config.py -> parents[3] = 仓库根
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -69,6 +73,10 @@ class Settings(BaseSettings):
     RRF_TOP_M: int = 15
     RERANK_TOP_N: int = 5
 
+    # ---------- Chunk 切分 ----------
+    CHUNK_SIZE: int = 384       # 单个 Chunk 目标 token 数（近似）
+    CHUNK_OVERLAP: int = 64     # 相邻 Chunk 重叠 token 数（近似）
+
     # ---------- 文件上传 ----------
     UPLOAD_DIR: str = "data/raw"
     MAX_UPLOAD_SIZE_MB: int = 50
@@ -98,6 +106,16 @@ class Settings(BaseSettings):
     @property
     def max_upload_size_bytes(self) -> int:
         return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
+    @property
+    def upload_dir_path(self) -> Path:
+        """上传根目录绝对路径。
+
+        UPLOAD_DIR 为相对路径时相对项目根目录解析（而非 uvicorn 工作目录），
+        确保文件统一落在仓库根的 data/raw 下。
+        """
+        p = Path(self.UPLOAD_DIR)
+        return p if p.is_absolute() else (PROJECT_ROOT / p)
 
 
 @lru_cache
