@@ -39,6 +39,33 @@ class DocumentOut(BaseModel):
     created_at: datetime
 
 
+class DocIndexStatus(BaseModel):
+    """文档向量建库状态（来自 Redis，Day 14）"""
+    state: str = "unknown"
+    chunk_count: int | None = None
+    vector_count: int | None = None
+    error: str | None = None
+    updated_at: str | None = None
+
+
 class DocumentDetail(DocumentOut):
-    """文档详情（状态查询）：在 DocumentOut 基础上附加 chunk 数量"""
+    """文档详情（状态查询）：附加 chunk 数量与向量建库状态"""
     chunk_count: int = 0
+    index_status: DocIndexStatus | None = None
+
+
+class ReindexStart(BaseModel):
+    """重建索引任务已启动响应（Day 14）"""
+    detail: str
+    kb_id: int
+    state: str
+
+
+class ReindexStatusOut(BaseModel):
+    """知识库重建索引状态（来自 Redis，Day 14）"""
+    kb_id: int
+    state: str = "unknown"
+    total_vectors: int | None = None
+    doc_count: int | None = None
+    error: str | None = None
+    updated_at: str | None = None
