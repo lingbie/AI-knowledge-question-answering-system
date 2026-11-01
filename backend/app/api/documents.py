@@ -1,7 +1,7 @@
-"""文档路由（Day 10）
+"""文档路由（Day 10；Day 14 补充向量清理与索引状态）
 
-GET    /api/documents/{document_id}：查询文档处理状态（含 chunk 数量）
-DELETE /api/documents/{document_id}：删除文档（级联删除 chunks + 物理文件）
+GET    /api/documents/{document_id}：查询文档处理状态（含 chunk 数量、向量建库状态）
+DELETE /api/documents/{document_id}：删除文档（清理 Qdrant 向量 + 级联删 chunks + 物理文件）
 """
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_active_user
-from app.models import Document, DocumentChunk, User
-from app.schemas.kb import DocumentDetail
+from app.models import Document, DocumentChunk, KnowledgeBase, User
+from app.schemas.kb import DocIndexStatus, DocumentDetail
 from app.services.ingestion.storage import remove_file
+from app.services.retrieval import index_status
+from app.services.retrieval.qdrant_service import QdrantService
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -41,6 +43,15 @@ def get_document(
     )
     detail = DocumentDetail.model_validate(doc)
     detail.chunk_count = chunk_count
+    st = index_status.get_doc_status(document_id)
+    if st:
+        detail.index_status = DocIndexStatus(
+            state=st.get("state", "unknown"),
+            chunk_count=st.get("chunk_count"),
+            vector_count=st.get("vector_count"),
+            error=st.get("error"),
+            updated_at=st.get("updated_at"),
+        )
     return detail
 
 
@@ -50,17 +61,29 @@ def delete_document(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_active_user),
 ) -> dict:
-    """删除文档：级联删除其全部 chunks，并移除物理文件。
-
-    注：向量库（Qdrant）中的向量清理在 Day 12+ 建库后补充。
-    """
+    """删除文档：清理 Qdrant 向量 + 级联删除 chunks + 移除物理文件 + 递增 kb.version。"""
     doc = _get_doc_or_404(db, document_id)
     rel_path = doc.path
     filename = doc.filename
+    kb_id = doc.kb_id
+
+    # 清理 Qdrant 向量（Day 14：删除文档同步删除其向量，失败不阻断）
+    vector_removed = True
+    try:
+        QdrantService().delete_by_document_id(document_id)
+    except Exception:  # noqa: BLE001
+        vector_removed = False
 
     # ORM 级联（cascade=all, delete-orphan + FK ondelete=CASCADE）会一并删除 chunks
     db.delete(doc)
+    # 递增知识库版本号，使 QA 缓存失效
+    kb = db.get(KnowledgeBase, kb_id)
+    if kb is not None:
+        kb.version = (kb.version or 1) + 1
     db.commit()
+
+    # 清理 Redis 索引状态
+    index_status.clear_doc_status(document_id)
 
     # 删除物理文件（失败不阻断，仅记录到响应）
     file_removed = True
@@ -74,4 +97,5 @@ def delete_document(
         "id": document_id,
         "filename": filename,
         "file_removed": file_removed,
+        "vector_removed": vector_removed,
     }

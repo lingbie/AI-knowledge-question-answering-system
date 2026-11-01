@@ -52,6 +52,20 @@ def _cleanup_test_kbs():
         db.close()
 
 
+@pytest.fixture(autouse=True)
+def _isolate_collection(monkeypatch):
+    """Day 14 后上传文档会自动建库；隔离到独立测试 collection，避免污染生产 knowledge_chunks。"""
+    import uuid
+
+    from app.core.config import settings
+    from app.services.retrieval.qdrant_service import QdrantService
+
+    name = f"test_day6_{uuid.uuid4().hex[:8]}"
+    monkeypatch.setattr(settings, "QDRANT_COLLECTION", name)
+    yield
+    QdrantService(collection=name).delete_collection()
+
+
 def test_login_success():
     res = client.post("/api/auth/login", json=ADMIN)
     assert res.status_code == 200
@@ -98,6 +112,25 @@ def test_create_and_list_kb(auth_header):
     listing = client.get("/api/kb", headers=auth_header)
     assert listing.status_code == 200
     assert any(k["id"] == kb["id"] for k in listing.json())
+
+
+def test_get_kb_detail(auth_header):
+    """GET /api/kb/{id} 详情（回归：曾因旧式 Query.scalar_one() 报错 500）。"""
+    import uuid
+    name = f"测试知识库-{uuid.uuid4().hex[:8]}"
+    kb_id = client.post("/api/kb", json={"name": name}, headers=auth_header).json()["id"]
+
+    detail = client.get(f"/api/kb/{kb_id}", headers=auth_header)
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert body["id"] == kb_id
+    assert body["name"] == name
+    assert body["document_count"] == 0
+    assert body["version"] == 1
+
+    # 不存在 -> 404；需鉴权
+    assert client.get("/api/kb/999999", headers=auth_header).status_code == 404
+    assert client.get(f"/api/kb/{kb_id}").status_code in (401, 403)
 
 
 def test_upload_document_flow(auth_header):

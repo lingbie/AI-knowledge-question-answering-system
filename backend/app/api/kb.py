@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.dependencies import get_current_active_user
 from app.models import Document, KnowledgeBase, User
-from app.schemas.kb import DocumentOut, KBCreate, KBOut
-from app.services.ingestion.pipeline import process_document
+from app.schemas.kb import DocumentOut, KBCreate, KBOut, ReindexStart, ReindexStatusOut
+from app.services.ingestion.pipeline import process_document, reindex_kb_task
 from app.services.ingestion.storage import remove_file, save_upload
+from app.services.retrieval import index_status
 
 router = APIRouter(prefix="/kb", tags=["kb"])
 
@@ -82,7 +83,7 @@ def get_kb(
     _: User = Depends(get_current_active_user),
 ) -> KBOut:
     kb = _get_kb_or_404(db, kb_id)
-    doc_count = db.query(func.count(Document.id)).filter(Document.kb_id == kb_id).scalar_one()
+    doc_count = db.query(func.count(Document.id)).filter(Document.kb_id == kb_id).scalar()
     return _kb_to_out(kb, doc_count)
 
 
@@ -135,6 +136,42 @@ async def upload_document(
     db.commit()
     db.refresh(doc)
 
-    # 响应返回后异步执行：解析 -> 清洗 -> 切分 -> 入库
+    # 响应返回后异步执行：解析 -> 清洗 -> 切分 -> 入库 -> 向量建库
     background_tasks.add_task(process_document, doc.id)
     return DocumentOut.model_validate(doc)
+
+
+@router.post("/{kb_id}/reindex", response_model=ReindexStart, summary="重建向量索引")
+def reindex_kb(
+    kb_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+) -> ReindexStart:
+    """重建知识库向量索引：删旧向量 -> 重新编码写入（异步）。
+
+    立即返回 pending，实际进度由 GET /api/kb/{kb_id}/reindex/status 查询。
+    """
+    _get_kb_or_404(db, kb_id)
+    index_status.set_kb_status(kb_id, index_status.PENDING)
+    background_tasks.add_task(reindex_kb_task, kb_id)
+    return ReindexStart(detail="重建索引任务已启动", kb_id=kb_id, state=index_status.PENDING)
+
+
+@router.get("/{kb_id}/reindex/status", response_model=ReindexStatusOut, summary="查询重建索引状态")
+def get_reindex_status(
+    kb_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+) -> ReindexStatusOut:
+    """从 Redis 读取知识库重建索引状态（无记录时 state=unknown）。"""
+    _get_kb_or_404(db, kb_id)
+    st = index_status.get_kb_status(kb_id) or {}
+    return ReindexStatusOut(
+        kb_id=kb_id,
+        state=st.get("state", index_status.UNKNOWN),
+        total_vectors=st.get("total_vectors"),
+        doc_count=st.get("doc_count"),
+        error=st.get("error"),
+        updated_at=st.get("updated_at"),
+    )

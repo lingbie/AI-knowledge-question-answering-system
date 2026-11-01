@@ -16,9 +16,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text as sql_text
 
+from app.core.config import settings
 from app.core.database import SessionLocal, engine
 from app.main import app
 from app.models import Document, DocumentChunk, KnowledgeBase
+from app.services.retrieval.qdrant_service import QdrantService
 
 client = TestClient(app)
 ADMIN = {"username": "admin", "password": "admin123"}
@@ -59,6 +61,15 @@ def auth_header() -> dict:
     res = client.post("/api/auth/login", json=ADMIN)
     assert res.status_code == 200, res.text
     return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+@pytest.fixture(autouse=True)
+def _isolate_collection(monkeypatch):
+    """Day 14 后上传会自动建库；把向量库指向独立测试 collection，避免污染生产 knowledge_chunks。"""
+    name = f"test_e2e_{uuid.uuid4().hex[:8]}"
+    monkeypatch.setattr(settings, "QDRANT_COLLECTION", name)
+    yield
+    QdrantService(collection=name).delete_collection()
 
 
 def test_upload_triggers_ingestion_and_delete(auth_header):

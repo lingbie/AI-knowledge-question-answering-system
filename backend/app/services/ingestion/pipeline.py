@@ -1,24 +1,40 @@
-"""文档入库流水线（Day 10）
+"""文档入库流水线（Day 10 入库串联；Day 14 自动向量建库）
 
-将 上传 -> 解析 -> 清洗 -> Chunk -> 入库 串联为可被 FastAPI BackgroundTasks 调用的任务。
-后台任务运行在请求响应之后，请求级 DB 会话已关闭，因此这里自建独立会话。
+上传 -> 解析 -> 清洗 -> Chunk -> 入库 -> Embedding + Qdrant 建库，
+串联为可被 FastAPI BackgroundTasks 调用的任务。后台任务运行在请求响应之后，
+请求级 DB 会话已关闭，因此这里自建独立会话。
+
+同时提供 reindex_kb_task：知识库级重建索引（删旧向量 -> 重新编码写入）。
+两类任务都会把进度写入 Redis（index_status），并在成功后递增 kb.version 使 QA 缓存失效。
 """
 from __future__ import annotations
 
 import logging
 
 from app.core.database import SessionLocal
-from app.models import Document
+from app.models import Document, KnowledgeBase
 from app.services.ingestion.chunker import run_chunking
+from app.services.retrieval import index_status
+from app.services.retrieval.index_builder import index_document_chunks, index_kb
 
 logger = logging.getLogger(__name__)
 
 
+def _bump_kb_version(db, kb_id: int) -> None:
+    """递增知识库版本号，使既有 QA 缓存失效（QA 缓存 key 含 kb.version）。"""
+    kb = db.get(KnowledgeBase, kb_id)
+    if kb is not None:
+        kb.version = (kb.version or 1) + 1
+        db.commit()
+
+
 def process_document(document_id: int) -> None:
-    """后台任务入口：对指定文档执行完整入库流程。
+    """后台任务入口：对指定文档执行 解析->清洗->切分->入库->向量建库 全流程。
 
     - 自建 SessionLocal（不复用请求会话）
-    - run_chunking 内部已处理状态流转：processing -> completed / failed
+    - run_chunking 内部已处理切分状态流转：processing -> completed / failed
+    - 切分成功后自动触发 Embedding + Qdrant 建库（Day 14），进度写入 Redis
+    - 建库失败不影响已入库的 chunks（文档仍为 completed），仅在 Redis 标记 failed
     - 任何异常都被吞掉并记录，避免 BackgroundTasks 抛出未捕获异常
     """
     db = SessionLocal()
@@ -27,10 +43,64 @@ def process_document(document_id: int) -> None:
         if doc is None:
             logger.warning("后台入库跳过：文档不存在 document_id=%s", document_id)
             return
+
         chunks = run_chunking(db, doc)
-        logger.info("文档入库完成 document_id=%s，chunk 数=%d", document_id, len(chunks))
+        logger.info("文档切分完成 document_id=%s，chunk 数=%d", document_id, len(chunks))
+
+        db.refresh(doc)
+        if doc.status != "completed":
+            # 切分阶段已置 failed，这里仅登记索引状态
+            index_status.set_doc_status(
+                document_id, index_status.FAILED, chunk_count=len(chunks), error="切分未完成"
+            )
+            return
+
+        # 自动触发 Embedding + Qdrant 建库
+        index_status.set_doc_status(document_id, index_status.INDEXING, chunk_count=len(chunks))
+        try:
+            written = index_document_chunks(db, document_id)
+            _bump_kb_version(db, doc.kb_id)
+            index_status.set_doc_status(
+                document_id, index_status.COMPLETED, chunk_count=len(chunks), vector_count=written
+            )
+            logger.info("文档向量建库完成 document_id=%s，写入向量=%d", document_id, written)
+        except Exception:  # noqa: BLE001
+            logger.exception("文档向量建库失败 document_id=%s", document_id)
+            index_status.set_doc_status(
+                document_id, index_status.FAILED, chunk_count=len(chunks), error="向量建库失败"
+            )
     except Exception:  # noqa: BLE001
-        # run_chunking 失败时已把状态置为 failed，这里仅记录
+        # run_chunking 失败时已把状态置为 failed，这里仅记录并登记索引状态
         logger.exception("文档入库失败 document_id=%s", document_id)
+        index_status.set_doc_status(document_id, index_status.FAILED, error="入库异常")
+    finally:
+        db.close()
+
+
+def reindex_kb_task(kb_id: int) -> None:
+    """后台任务：重建整个知识库的向量索引（删旧向量 -> 重新编码写入）。
+
+    由 POST /api/kb/{kb_id}/reindex 触发；进度写入 Redis，成功后递增 kb.version。
+    """
+    db = SessionLocal()
+    try:
+        kb = db.get(KnowledgeBase, kb_id)
+        if kb is None:
+            logger.warning("重建索引跳过：知识库不存在 kb_id=%s", kb_id)
+            index_status.set_kb_status(kb_id, index_status.FAILED, error="知识库不存在")
+            return
+
+        doc_count = db.query(Document).filter(Document.kb_id == kb_id).count()
+        index_status.set_kb_status(kb_id, index_status.INDEXING, doc_count=doc_count)
+
+        total = index_kb(db, kb_id, reindex=True)
+        _bump_kb_version(db, kb_id)
+        index_status.set_kb_status(
+            kb_id, index_status.COMPLETED, total_vectors=total, doc_count=doc_count
+        )
+        logger.info("知识库重建索引完成 kb_id=%s，写入向量=%d", kb_id, total)
+    except Exception:  # noqa: BLE001
+        logger.exception("知识库重建索引失败 kb_id=%s", kb_id)
+        index_status.set_kb_status(kb_id, index_status.FAILED, error="重建异常")
     finally:
         db.close()
