@@ -1,0 +1,159 @@
+"""Day 6 接口冒烟测试
+
+覆盖：登录鉴权、JWT 中间件、知识库创建/列表、文档上传（类型/大小校验、hash 去重）。
+依赖真实 MySQL（开发环境 docker-compose 已启动）。
+
+运行（backend 目录下）：
+    .\\venv\\Scripts\\python.exe -m pytest tests/test_day6_api.py -v
+"""
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+ADMIN = {"username": "admin", "password": "admin123"}
+
+
+@pytest.fixture(scope="module")
+def auth_header() -> dict:
+    res = client.post("/api/auth/login", json=ADMIN)
+    assert res.status_code == 200, res.text
+    token = res.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _cleanup_test_kbs():
+    """模块结束后清理本测试创建的知识库（级联删文档/chunks）及上传目录。"""
+    yield
+    from app.core.database import SessionLocal
+    from app.models import KnowledgeBase
+    from app.services.ingestion.storage import remove_kb_dir
+
+    db = SessionLocal()
+    try:
+        kbs = (
+            db.query(KnowledgeBase)
+            .filter(
+                KnowledgeBase.name.like("测试知识库-%")
+                | KnowledgeBase.name.like("上传测试-%")
+            )
+            .all()
+        )
+        for kb in kbs:
+            remove_kb_dir(kb.id)
+            db.delete(kb)
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_login_success():
+    res = client.post("/api/auth/login", json=ADMIN)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["token_type"] == "bearer"
+    assert body["user"]["username"] == "admin"
+    assert body["user"]["role"] == "admin"
+    assert "password_hash" not in body["user"]
+
+
+def test_login_wrong_password():
+    res = client.post("/api/auth/login", json={"username": "admin", "password": "wrong"})
+    assert res.status_code == 401
+
+
+def test_me_requires_auth():
+    assert client.get("/api/auth/me").status_code in (401, 403)
+
+
+def test_me_with_token(auth_header):
+    res = client.get("/api/auth/me", headers=auth_header)
+    assert res.status_code == 200
+    assert res.json()["username"] == "admin"
+
+
+def test_kb_requires_auth():
+    assert client.get("/api/kb").status_code in (401, 403)
+    assert client.post("/api/kb", json={"name": "x"}).status_code in (401, 403)
+
+
+def test_create_and_list_kb(auth_header):
+    import uuid
+    name = f"测试知识库-{uuid.uuid4().hex[:8]}"
+    create = client.post("/api/kb", json={"name": name, "description": "冒烟测试"}, headers=auth_header)
+    assert create.status_code == 201, create.text
+    kb = create.json()
+    assert kb["name"] == name
+    assert kb["document_count"] == 0
+
+    # 重复名称 -> 409
+    dup = client.post("/api/kb", json={"name": name}, headers=auth_header)
+    assert dup.status_code == 409
+
+    listing = client.get("/api/kb", headers=auth_header)
+    assert listing.status_code == 200
+    assert any(k["id"] == kb["id"] for k in listing.json())
+
+
+def test_upload_document_flow(auth_header):
+    import uuid
+    name = f"上传测试-{uuid.uuid4().hex[:8]}"
+    kb_id = client.post("/api/kb", json={"name": name}, headers=auth_header).json()["id"]
+
+    content = "这是一段用于测试的中文文本内容。\nSelf-Attention 机制。".encode("utf-8")
+
+    # 正常上传
+    up = client.post(
+        f"/api/kb/{kb_id}/documents",
+        headers=auth_header,
+        files={"file": ("note.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert up.status_code == 201, up.text
+    doc = up.json()
+    assert doc["file_type"] == "txt"
+    assert doc["size"] == len(content)
+    assert doc["status"] == "pending"
+
+    # 相同内容 -> hash 去重 409
+    dup = client.post(
+        f"/api/kb/{kb_id}/documents",
+        headers=auth_header,
+        files={"file": ("note2.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert dup.status_code == 409
+
+    # 非法类型 -> 400
+    bad = client.post(
+        f"/api/kb/{kb_id}/documents",
+        headers=auth_header,
+        files={"file": ("virus.exe", io.BytesIO(b"MZ"), "application/octet-stream")},
+    )
+    assert bad.status_code == 400
+
+    # 空文件 -> 400
+    empty = client.post(
+        f"/api/kb/{kb_id}/documents",
+        headers=auth_header,
+        files={"file": ("empty.txt", io.BytesIO(b""), "text/plain")},
+    )
+    assert empty.status_code == 400
+
+    # 不存在的知识库 -> 404
+    miss = client.post(
+        "/api/kb/999999/documents",
+        headers=auth_header,
+        files={"file": ("a.txt", io.BytesIO(b"hi"), "text/plain")},
+    )
+    assert miss.status_code == 404
+
+    # 上传需鉴权
+    anon = client.post(
+        f"/api/kb/{kb_id}/documents",
+        files={"file": ("a.txt", io.BytesIO(b"hi"), "text/plain")},
+    )
+    assert anon.status_code in (401, 403)
