@@ -69,6 +69,9 @@ data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+# BM25 术语词典与停用词表是静态资产，需纳入版本管理（*.pkl 索引产物仍忽略）
+!data/processed/ai_terms.txt
+!data/processed/stopwords.txt
 # 评价集需要纳入版本管理
 !data/eval/*
 *.pkl

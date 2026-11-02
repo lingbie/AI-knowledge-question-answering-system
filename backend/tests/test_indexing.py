@@ -27,11 +27,14 @@ from app.main import app
 from app.models import KnowledgeBase
 from app.services.ingestion.storage import remove_kb_dir
 from app.services.retrieval import index_status
+from app.services.retrieval.bm25_retriever import _index_path, bm25_search, clear_bm25_index
 from app.services.retrieval.qdrant_service import QdrantService
 
 client = TestClient(app)
 ADMIN = {"username": "admin", "password": "admin123"}
 
+# 四章语料（-> 4 chunks）。BM25 IDF=log((N-df+0.5)/(df+0.5))：N=2 时 query 词若只命中 1 个 chunk，
+# IDF=log(1.5/1.5)=0 会退化为零分（极小语料固有现象）。扩到 4 章后 df=1/N=4 -> IDF=log(3.5/1.5)>0，检索有效。
 TXT = (
     "第一章 人工智能概述\n\n"
     "人工智能是计算机科学的一个分支，致力于研究和开发能够模拟、延伸和扩展人类智能的理论、方法和技术。"
@@ -40,7 +43,13 @@ TXT = (
     "第二章 混合检索技术\n\n"
     "混合检索结合了稀疏检索与稠密向量检索的优势。稀疏检索以 BM25 为代表，擅长精确的关键词匹配；"
     "稠密向量检索基于 Embedding 模型，擅长语义相似度计算。两路召回结果通过 RRF 融合算法合并，"
-    "再经过重排序模型精排，最终返回最相关的文档片段。"
+    "再经过重排序模型精排，最终返回最相关的文档片段。\n\n"
+    "第三章 注意力机制\n\n"
+    "注意力机制允许模型在处理序列时动态聚焦于最相关的部分。自注意力通过计算查询、键、值三者之间的"
+    "相关性权重，使得 Transformer 能够并行建模长距离依赖关系，显著提升了序列建模的效率与效果。\n\n"
+    "第四章 优化算法\n\n"
+    "梯度下降是训练神经网络的基础优化方法。随机梯度下降配合动量与自适应学习率，如 Adam 优化器，"
+    "能够在大规模数据上稳定收敛。合理设置学习率与批量大小，对模型最终的收敛速度与性能至关重要。"
 )
 
 
@@ -108,7 +117,8 @@ def _clean_redis_index_keys():
 
 
 def _cleanup_kb(kb_id: int) -> None:
-    """清理测试知识库（MySQL 级联 + 上传目录 + Redis 状态）。Qdrant 由 test_collection fixture 统一删。"""
+    """清理测试知识库（MySQL 级联 + 上传目录 + Redis 状态 + BM25 pkl）。Qdrant 由 test_collection fixture 统一删。"""
+    clear_bm25_index(kb_id)  # 删除 BM25 索引 pkl（Day 17 上传会自动生成）
     db = SessionLocal()
     try:
         kb = db.get(KnowledgeBase, kb_id)
@@ -188,6 +198,10 @@ def test_reindex_endpoint(auth_header, test_collection):
         # version 再递增
         v1 = client.get(f"/api/kb/{kb_id}", headers=auth_header).json()["version"]
         assert v1 > v0
+
+        # Day 17：reindex 同步重建 BM25 索引，关键词检索仍命中
+        assert _index_path(kb_id).exists()
+        assert bm25_search("BM25 稀疏检索 关键词匹配", kb_id=kb_id)
     finally:
         _cleanup_kb(kb_id)
 
@@ -207,6 +221,32 @@ def test_delete_document_clears_vectors(auth_header, test_collection):
         assert qsvc.count() == 0
         # Redis 文档状态已清
         assert index_status.get_doc_status(doc_id) is None
+    finally:
+        _cleanup_kb(kb_id)
+
+
+def test_upload_auto_builds_bm25(auth_header, test_collection):
+    """Day 17：上传文档后自动重建 KB 的 BM25 索引，关键词检索命中。"""
+    kb_id, _ = _create_kb_with_doc(auth_header)
+    try:
+        assert _index_path(kb_id).exists()  # BM25 pkl 已自动生成
+        hits = bm25_search("BM25 稀疏检索 关键词匹配", kb_id=kb_id)
+        assert hits
+        assert hits[0].source == "bm25"
+        assert ("BM25" in hits[0].content) or ("稀疏检索" in hits[0].content)
+    finally:
+        _cleanup_kb(kb_id)
+
+
+def test_delete_document_rebuilds_bm25(auth_header, test_collection):
+    """Day 17：删除 KB 内唯一文档后，BM25 索引被清除（无 chunk 不留脏 pkl）。"""
+    kb_id, doc_id = _create_kb_with_doc(auth_header)
+    try:
+        assert _index_path(kb_id).exists()
+        d = client.delete(f"/api/documents/{doc_id}", headers=auth_header)
+        assert d.status_code == 200, d.text
+        assert not _index_path(kb_id).exists()  # 库空 -> pkl 清除
+        assert bm25_search("BM25", kb_id=kb_id) == []
     finally:
         _cleanup_kb(kb_id)
 

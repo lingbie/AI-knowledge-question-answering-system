@@ -1,10 +1,11 @@
-"""文档入库流水线（Day 10 入库串联；Day 14 自动向量建库）
+"""文档入库流水线（Day 10 入库串联；Day 14 自动向量建库；Day 17 自动 BM25 建库）
 
-上传 -> 解析 -> 清洗 -> Chunk -> 入库 -> Embedding + Qdrant 建库，
+上传 -> 解析 -> 清洗 -> Chunk -> 入库 -> Embedding + Qdrant 向量建库 + BM25 稀疏索引，
 串联为可被 FastAPI BackgroundTasks 调用的任务。后台任务运行在请求响应之后，
 请求级 DB 会话已关闭，因此这里自建独立会话。
 
-同时提供 reindex_kb_task：知识库级重建索引（删旧向量 -> 重新编码写入）。
+BM25 为知识库级索引（IDF 依赖全库语料），故文档级入库后按 kb_id 整库重建。
+同时提供 reindex_kb_task：知识库级重建索引（删旧向量 -> 重新编码写入 -> 重建 BM25）。
 两类任务都会把进度写入 Redis（index_status），并在成功后递增 kb.version 使 QA 缓存失效。
 """
 from __future__ import annotations
@@ -15,6 +16,7 @@ from app.core.database import SessionLocal
 from app.models import Document, KnowledgeBase
 from app.services.ingestion.chunker import run_chunking
 from app.services.retrieval import index_status
+from app.services.retrieval.bm25_retriever import build_bm25_index
 from app.services.retrieval.index_builder import index_document_chunks, index_kb
 
 logger = logging.getLogger(__name__)
@@ -55,19 +57,23 @@ def process_document(document_id: int) -> None:
             )
             return
 
-        # 自动触发 Embedding + Qdrant 建库
+        # 自动触发 Embedding + Qdrant 向量建库 + BM25 稀疏索引重建（Day 17）
         index_status.set_doc_status(document_id, index_status.INDEXING, chunk_count=len(chunks))
         try:
             written = index_document_chunks(db, document_id)
+            # BM25 为知识库级索引（IDF 依赖全库语料），新增文档后按 kb_id 整库重建
+            bm25_n = build_bm25_index(db, doc.kb_id)
             _bump_kb_version(db, doc.kb_id)
             index_status.set_doc_status(
                 document_id, index_status.COMPLETED, chunk_count=len(chunks), vector_count=written
             )
-            logger.info("文档向量建库完成 document_id=%s，写入向量=%d", document_id, written)
+            logger.info(
+                "文档建库完成 document_id=%s，向量=%d，BM25 chunk=%d", document_id, written, bm25_n
+            )
         except Exception:  # noqa: BLE001
-            logger.exception("文档向量建库失败 document_id=%s", document_id)
+            logger.exception("文档建库失败 document_id=%s", document_id)
             index_status.set_doc_status(
-                document_id, index_status.FAILED, chunk_count=len(chunks), error="向量建库失败"
+                document_id, index_status.FAILED, chunk_count=len(chunks), error="建库失败"
             )
     except Exception:  # noqa: BLE001
         # run_chunking 失败时已把状态置为 failed，这里仅记录并登记索引状态
@@ -94,6 +100,7 @@ def reindex_kb_task(kb_id: int) -> None:
         index_status.set_kb_status(kb_id, index_status.INDEXING, doc_count=doc_count)
 
         total = index_kb(db, kb_id, reindex=True)
+        build_bm25_index(db, kb_id)  # 同步重建 BM25 稀疏索引
         _bump_kb_version(db, kb_id)
         index_status.set_kb_status(
             kb_id, index_status.COMPLETED, total_vectors=total, doc_count=doc_count

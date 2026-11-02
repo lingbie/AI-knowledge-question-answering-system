@@ -136,8 +136,10 @@ def test_upload_triggers_ingestion_and_delete(auth_header):
         assert not resolve_path(rel_path).exists()
         doc_id = None  # 已删除，finally 无需再处理
     finally:
-        # 清理知识库（级联删除文档/chunks）及上传目录
+        # 清理知识库（级联删除文档/chunks）及上传目录 + BM25 pkl（Day 17 上传自动生成）
         from app.services.ingestion.storage import remove_kb_dir
+        from app.services.retrieval.bm25_retriever import clear_bm25_index
+        clear_bm25_index(kb_id)
         db = SessionLocal()
         try:
             kb = db.get(KnowledgeBase, kb_id)
