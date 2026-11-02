@@ -28,11 +28,12 @@ def auth_header() -> dict:
 
 @pytest.fixture(scope="module", autouse=True)
 def _cleanup_test_kbs():
-    """模块结束后清理本测试创建的知识库（级联删文档/chunks）及上传目录。"""
+    """模块结束后清理本测试创建的知识库（级联删文档/chunks）及上传目录 + BM25 pkl。"""
     yield
     from app.core.database import SessionLocal
     from app.models import KnowledgeBase
     from app.services.ingestion.storage import remove_kb_dir
+    from app.services.retrieval.bm25_retriever import clear_bm25_index
 
     db = SessionLocal()
     try:
@@ -45,6 +46,7 @@ def _cleanup_test_kbs():
             .all()
         )
         for kb in kbs:
+            clear_bm25_index(kb.id)  # 删除 BM25 索引 pkl（Day 17 上传会自动生成）
             remove_kb_dir(kb.id)
             db.delete(kb)
         db.commit()

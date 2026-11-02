@@ -29,6 +29,7 @@ from app.main import app
 from app.models import KnowledgeBase
 from app.services.ingestion.storage import remove_kb_dir
 from app.services.retrieval import index_status
+from app.services.retrieval.bm25_retriever import clear_bm25_index
 from app.services.retrieval.dense_retriever import DenseRetriever
 from app.services.retrieval.qdrant_service import QdrantService
 
@@ -119,6 +120,7 @@ def _clean_redis_index_keys():
 
 
 def _cleanup_kb(kb_id: int) -> None:
+    clear_bm25_index(kb_id)  # 删除 BM25 索引 pkl（Day 17 上传会自动生成）
     db = SessionLocal()
     try:
         kb = db.get(KnowledgeBase, kb_id)

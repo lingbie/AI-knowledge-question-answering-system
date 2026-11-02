@@ -1,8 +1,10 @@
-"""文档路由（Day 10；Day 14 补充向量清理与索引状态）
+"""文档路由（Day 10；Day 14 补充向量清理与索引状态；Day 17 补充 BM25 索引重建）
 
 GET    /api/documents/{document_id}：查询文档处理状态（含 chunk 数量、向量建库状态）
-DELETE /api/documents/{document_id}：删除文档（清理 Qdrant 向量 + 级联删 chunks + 物理文件）
+DELETE /api/documents/{document_id}：删除文档（清理 Qdrant 向量 + 重建 BM25 + 级联删 chunks + 物理文件）
 """
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -13,7 +15,10 @@ from app.models import Document, DocumentChunk, KnowledgeBase, User
 from app.schemas.kb import DocIndexStatus, DocumentDetail
 from app.services.ingestion.storage import remove_file
 from app.services.retrieval import index_status
+from app.services.retrieval.bm25_retriever import build_bm25_index
 from app.services.retrieval.qdrant_service import QdrantService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -81,6 +86,12 @@ def delete_document(
     if kb is not None:
         kb.version = (kb.version or 1) + 1
     db.commit()
+
+    # 删除文档后重建知识库 BM25 索引（移除其 chunks；若库已空则清除 pkl，Day 17）
+    try:
+        build_bm25_index(db, kb_id)
+    except Exception:  # noqa: BLE001
+        logger.warning("删除文档后重建 BM25 索引失败 kb_id=%s", kb_id, exc_info=True)
 
     # 清理 Redis 索引状态
     index_status.clear_doc_status(document_id)
