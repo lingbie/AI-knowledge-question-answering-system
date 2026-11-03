@@ -31,6 +31,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core.config import PROJECT_ROOT, settings  # noqa: E402
 from app.core.database import SessionLocal  # noqa: E402
+from app.core.redis import redis_client  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import KnowledgeBase  # noqa: E402
 from app.services.ingestion.storage import remove_kb_dir  # noqa: E402
@@ -303,6 +304,12 @@ def main() -> None:
             finally:
                 db.close()
         QdrantService(collection=exp_collection).delete_collection()
+        try:  # 清理 Redis 索引状态孤儿 key（index:doc:* / index:kb:*），零污染
+            _keys = redis_client.keys("index:*")
+            if _keys:
+                redis_client.delete(*_keys)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 if __name__ == "__main__":
