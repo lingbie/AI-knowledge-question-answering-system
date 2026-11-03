@@ -73,6 +73,17 @@ class Settings(BaseSettings):
     RRF_TOP_M: int = 15
     RERANK_TOP_N: int = 5
 
+    # ---------- 拒答（Day 29 两层拒答） ----------
+    # 硬拒答阈值：仅当 Reranker 精排成功(degraded=False)时，top_score 低于此值直接拒答、不调 LLM。
+    # 取保守低值：语义改写类正确检索的 relevance_score 也可能很低(Day23 实测低至 0.011)，
+    # 阈值过高会误拒；确切阈值待评价集「无答案类」分数分布(Day 37-38)调优。
+    REFUSAL_TOP_SCORE_THRESHOLD: float = 0.01
+
+    # ---------- QA 缓存（Day 30，Redis） ----------
+    # Key=qa:{kb_id}:{kb_version}:{query_hash}，TTL 默认 1 小时；kb.version 递增使旧版本 key 自然失效。
+    QA_CACHE_ENABLED: bool = True
+    QA_CACHE_TTL_SECONDS: int = 3600
+
     # ---------- Chunk 切分 ----------
     CHUNK_SIZE: int = 384       # 单个 Chunk 目标 token 数（近似）
     CHUNK_OVERLAP: int = 64     # 相邻 Chunk 重叠 token 数（近似）
