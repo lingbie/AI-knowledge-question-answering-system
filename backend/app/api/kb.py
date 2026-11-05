@@ -2,7 +2,9 @@
 
 POST /api/kb                    ：创建知识库
 GET  /api/kb                    ：知识库列表（含文档数量）
+GET  /api/kb/{kb_id}            ：知识库详情
 POST /api/kb/{kb_id}/documents  ：上传文档（类型/大小校验、hash 去重、落盘）
+GET  /api/kb/{kb_id}/documents  ：文档列表（含处理状态，供前端知识库管理页轮询）
 """
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import func, select
@@ -139,6 +141,23 @@ async def upload_document(
     # 响应返回后异步执行：解析 -> 清洗 -> 切分 -> 入库 -> 向量建库
     background_tasks.add_task(process_document, doc.id)
     return DocumentOut.model_validate(doc)
+
+
+@router.get("/{kb_id}/documents", response_model=list[DocumentOut], summary="文档列表")
+def list_documents(
+    kb_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+) -> list[DocumentOut]:
+    """返回指定知识库下的全部文档（按创建时间倒序），含处理状态（pending/processing/completed/failed）。"""
+    _get_kb_or_404(db, kb_id)
+    docs = (
+        db.query(Document)
+        .filter(Document.kb_id == kb_id)
+        .order_by(Document.created_at.desc())
+        .all()
+    )
+    return [DocumentOut.model_validate(d) for d in docs]
 
 
 @router.post("/{kb_id}/reindex", response_model=ReindexStart, summary="重建向量索引")

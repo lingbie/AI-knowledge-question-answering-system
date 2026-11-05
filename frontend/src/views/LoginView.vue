@@ -1,15 +1,23 @@
 <script setup>
-import { reactive, ref } from 'vue'
+// 登录页（Day 33 完善）：记住用户名 + 自动聚焦 + 回车提交 + 加载态
+import { onMounted, reactive, ref, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+
+// 记住用户名：仅存用户名（绝不存密码），供下次自动回填
+const REMEMBER_KEY = 'kqa_remember'
+const LAST_USER_KEY = 'kqa_last_username'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 
 const formRef = ref()
+const usernameRef = ref()
+const passwordRef = ref()
 const loading = ref(false)
+const remember = ref(false)
 const form = reactive({
   username: '',
   password: '',
@@ -20,6 +28,16 @@ const rules = {
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
 
+onMounted(() => {
+  remember.value = localStorage.getItem(REMEMBER_KEY) === '1'
+  if (remember.value) form.username = localStorage.getItem(LAST_USER_KEY) || ''
+  // 有回填用户名则聚焦密码框，否则聚焦用户名框
+  nextTick(() => {
+    const target = form.username ? passwordRef.value : usernameRef.value
+    target?.focus?.()
+  })
+})
+
 async function handleLogin() {
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
@@ -27,6 +45,14 @@ async function handleLogin() {
   loading.value = true
   try {
     await auth.login(form.username, form.password)
+    // 登录成功后再按勾选项处理「记住用户名」
+    if (remember.value) {
+      localStorage.setItem(REMEMBER_KEY, '1')
+      localStorage.setItem(LAST_USER_KEY, form.username)
+    } else {
+      localStorage.removeItem(REMEMBER_KEY)
+      localStorage.removeItem(LAST_USER_KEY)
+    }
     ElMessage.success('登录成功')
     const redirect = route.query.redirect || '/'
     router.push(redirect)
@@ -55,10 +81,17 @@ async function handleLogin() {
         @keyup.enter="handleLogin"
       >
         <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" placeholder="请输入用户名" :prefix-icon="'User'" clearable />
+          <el-input
+            ref="usernameRef"
+            v-model="form.username"
+            placeholder="请输入用户名"
+            :prefix-icon="'User'"
+            clearable
+          />
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input
+            ref="passwordRef"
             v-model="form.password"
             type="password"
             placeholder="请输入密码"
@@ -66,6 +99,9 @@ async function handleLogin() {
             show-password
           />
         </el-form-item>
+        <div class="login-row">
+          <el-checkbox v-model="remember">记住用户名</el-checkbox>
+        </div>
         <el-button type="primary" class="login-btn" :loading="loading" @click="handleLogin">
           登录
         </el-button>
@@ -101,6 +137,12 @@ async function handleLogin() {
 }
 .login-btn {
   width: 100%;
+}
+.login-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: -4px 0 12px;
 }
 .login-tip {
   margin-top: 14px;

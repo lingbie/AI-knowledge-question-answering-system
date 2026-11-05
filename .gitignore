@@ -106,3 +106,9 @@ mysql_data/
 redis_data/
 qdrant_storage/
 docker-compose.override.yml
+
+# ===========================
+# 联调/测试截图（Day34-35 本地临时产物，不入库；仅限仓库根目录）
+# ===========================
+/*.png
+screenshots/
