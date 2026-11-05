@@ -125,6 +125,21 @@ def test_build_citations_snippet_truncated():
     assert len(cits2[0]["snippet"]) == 10
 
 
+def test_build_citations_snippet_dedups_section_title():
+    """正文以所属章节标题开头时，snippet 去掉重复的首行标题（Day34 修复：前端「章节」与片段首行不再重复）。"""
+    cits = build_citations(
+        [_chunk(1, "第一章 人工智能概述\n人工智能是计算机科学的一个分支", section="第一章 人工智能概述")]
+    )
+    assert cits[0]["section_title"] == "第一章 人工智能概述"
+    assert cits[0]["snippet"] == "人工智能是计算机科学的一个分支"
+    # 正文不以标题开头：原样保留（不误删）
+    cits2 = build_citations([_chunk(2, "正文开头无标题", section="第一章")])
+    assert cits2[0]["snippet"] == "正文开头无标题"
+    # 标题独占整块（无后续正文）：保留标题本身，不清空
+    cits3 = build_citations([_chunk(3, "仅标题", section="仅标题")])
+    assert cits3[0]["snippet"] == "仅标题"
+
+
 def test_build_citations_score_rounded():
     """relevance_score 保留 4 位小数。"""
     cits = build_citations([_chunk(1, "x", score=0.123456789)])

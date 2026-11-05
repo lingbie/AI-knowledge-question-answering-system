@@ -192,3 +192,34 @@ def test_upload_document_flow(auth_header):
         files={"file": ("a.txt", io.BytesIO(b"hi"), "text/plain")},
     )
     assert anon.status_code in (401, 403)
+
+
+def test_list_documents(auth_header):
+    """GET /api/kb/{id}/documents 文档列表（Day 32 前端知识库管理页）。"""
+    import uuid
+    name = f"测试知识库-{uuid.uuid4().hex[:8]}"
+    kb_id = client.post("/api/kb", json={"name": name}, headers=auth_header).json()["id"]
+
+    # 空库 -> []
+    empty = client.get(f"/api/kb/{kb_id}/documents", headers=auth_header)
+    assert empty.status_code == 200, empty.text
+    assert empty.json() == []
+
+    # 上传一个文档后列表含 1 条
+    content = "文档列表测试内容。".encode("utf-8")
+    up = client.post(
+        f"/api/kb/{kb_id}/documents",
+        headers=auth_header,
+        files={"file": ("list.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert up.status_code == 201, up.text
+    doc_id = up.json()["id"]
+
+    docs = client.get(f"/api/kb/{kb_id}/documents", headers=auth_header).json()
+    assert len(docs) == 1 and docs[0]["id"] == doc_id
+    assert docs[0]["filename"] == "list.txt"
+    assert docs[0]["status"] in ("pending", "processing", "completed", "failed")
+
+    # 不存在的知识库 -> 404；需鉴权
+    assert client.get("/api/kb/999999/documents", headers=auth_header).status_code == 404
+    assert client.get(f"/api/kb/{kb_id}/documents").status_code in (401, 403)

@@ -12,6 +12,41 @@ export const authApi = {
 export const kbApi = {
   list: () => request.get('/api/kb'),
   create: (data) => request.post('/api/kb', data),
+  detail: (kbId) => request.get(`/api/kb/${kbId}`),
+  // Day 32：文档列表 / 重建索引 / 重建状态
+  documents: (kbId) => request.get(`/api/kb/${kbId}/documents`),
+  reindex: (kbId) => request.post(`/api/kb/${kbId}/reindex`),
+  reindexStatus: (kbId) => request.get(`/api/kb/${kbId}/reindex/status`),
+}
+
+// ========== 文档相关（Day 32 知识库管理页） ==========
+export const docApi = {
+  // GET /api/documents/{id} -> DocumentDetail（含 chunk_count / index_status）
+  get: (id) => request.get(`/api/documents/${id}`),
+  // DELETE /api/documents/{id} -> 清理向量 + 级联删 chunks + 递增 kb.version
+  remove: (id) => request.delete(`/api/documents/${id}`),
+}
+
+// ========== 会话相关（Day 30 后端 / Day 33 历史会话页） ==========
+export const conversationApi = {
+  // GET /api/conversations -> 当前用户会话列表（含 message_count）
+  list: () => request.get('/api/conversations'),
+  // POST /api/conversations {kb_id, title} -> ConversationOut
+  create: (data) => request.post('/api/conversations', data),
+  // GET /api/conversations/{id} -> ConversationDetail（含 messages，每条含 citations）
+  detail: (id) => request.get(`/api/conversations/${id}`),
+  // DELETE /api/conversations/{id} -> {detail, id}
+  remove: (id) => request.delete(`/api/conversations/${id}`),
+  // POST /api/conversations/{id}/messages {query} -> AskResult（落库问答 + 引用 + 缓存，非流式）
+  ask: (id, data) => request.post(`/api/conversations/${id}/messages`, data),
+}
+
+// ========== 反馈相关（Day 33 用户反馈） ==========
+export const feedbackApi = {
+  // POST /api/feedbacks {message_id, score(1|-1), comment?} -> FeedbackOut（按 message_id upsert）
+  submit: (data) => request.post('/api/feedbacks', data),
+  // GET /api/feedbacks/{message_id} -> FeedbackOut | null
+  get: (messageId) => request.get(`/api/feedbacks/${messageId}`),
 }
 
 // ========== 健康检查（已可用） ==========

@@ -1,26 +1,497 @@
 <script setup>
-// 知识库管理页（第 7 周实现完整功能：创建、文档上传、重建索引）
+// 知识库管理页（Day 32）
+// - 知识库列表 / 创建
+// - 文档拖拽上传（进度条，经 axios 自定义 http-request 复用 JWT 拦截器）
+// - 文档列表 / 删除
+// - 重建向量索引 + 状态展示
+// - 处理状态轮询（每 3 秒）：文档 pending/processing、重建 pending/indexing 时自动刷新
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import request from '@/api/request'
+import { kbApi, docApi } from '@/api'
+
+const DOC_ACTIVE = ['pending', 'processing'] // 需继续轮询的文档状态
+const REINDEX_ACTIVE = ['pending', 'indexing'] // 需继续轮询的重建状态
+
+const kbs = ref([])
+const selectedKbId = ref(null)
+const docs = ref([])
+const docsLoading = ref(false)
+const uploads = ref([]) // 自定义上传进度：{ uid, name, percent, status }
+const reindex = ref(null) // { state, total_vectors, doc_count, error }
+
+const createVisible = ref(false)
+const creating = ref(false)
+const createForm = reactive({ name: '', description: '' })
+
+let docTimer = null
+let reindexTimer = null
+
+const selectedKb = computed(() => kbs.value.find((k) => k.id === selectedKbId.value) || null)
+const reindexActive = computed(() => !!reindex.value && REINDEX_ACTIVE.includes(reindex.value.state))
+
+// ---------- 工具 ----------
+function fmtSize(bytes) {
+  if (bytes == null) return '-'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+const DOC_STATUS = {
+  pending: { text: '排队中', type: 'info' },
+  processing: { text: '处理中', type: 'warning' },
+  completed: { text: '已完成', type: 'success' },
+  failed: { text: '失败', type: 'danger' },
+}
+function statusText(s) {
+  return DOC_STATUS[s]?.text || s
+}
+function statusType(s) {
+  return DOC_STATUS[s]?.type || 'info'
+}
+
+const REINDEX_TEXT = {
+  pending: '排队中',
+  indexing: '重建中',
+  completed: '已完成',
+  failed: '失败',
+  unknown: '未重建',
+}
+function reindexText(s) {
+  return REINDEX_TEXT[s] || s || '未重建'
+}
+function reindexType(s) {
+  if (s === 'completed') return 'success'
+  if (s === 'failed') return 'danger'
+  if (REINDEX_ACTIVE.includes(s)) return 'warning'
+  return 'info'
+}
+
+// ---------- 加载 ----------
+async function loadKbs() {
+  kbs.value = await kbApi.list()
+  if (!kbs.value.some((k) => k.id === selectedKbId.value)) {
+    selectKb(kbs.value[0]?.id ?? null)
+  }
+}
+
+async function selectKb(id) {
+  clearTimers()
+  selectedKbId.value = id
+  docs.value = []
+  reindex.value = null
+  if (id == null) return
+  await Promise.all([loadDocs(), refreshReindex()])
+}
+
+async function loadDocs() {
+  if (selectedKbId.value == null) return
+  docsLoading.value = docs.value.length === 0
+  try {
+    docs.value = await kbApi.documents(selectedKbId.value)
+  } finally {
+    docsLoading.value = false
+  }
+  manageDocPolling()
+}
+
+function manageDocPolling() {
+  const active = docs.value.some((d) => DOC_ACTIVE.includes(d.status))
+  if (active && !docTimer) {
+    docTimer = setInterval(loadDocs, 3000)
+  } else if (!active && docTimer) {
+    clearInterval(docTimer)
+    docTimer = null
+  }
+}
+
+async function refreshReindex() {
+  if (selectedKbId.value == null) return
+  try {
+    reindex.value = await kbApi.reindexStatus(selectedKbId.value)
+  } catch {
+    reindex.value = null
+  }
+  if (reindex.value && REINDEX_ACTIVE.includes(reindex.value.state)) startReindexPolling()
+}
+
+function startReindexPolling() {
+  if (reindexTimer) clearInterval(reindexTimer)
+  reindexTimer = setInterval(async () => {
+    if (selectedKbId.value == null) return
+    reindex.value = await kbApi.reindexStatus(selectedKbId.value)
+    if (!REINDEX_ACTIVE.includes(reindex.value.state)) {
+      clearInterval(reindexTimer)
+      reindexTimer = null
+      loadKbs() // 重建完成，刷新文档计数
+    }
+  }, 3000)
+}
+
+function clearTimers() {
+  if (docTimer) {
+    clearInterval(docTimer)
+    docTimer = null
+  }
+  if (reindexTimer) {
+    clearInterval(reindexTimer)
+    reindexTimer = null
+  }
+}
+
+// ---------- 创建知识库 ----------
+function openCreate() {
+  createForm.name = ''
+  createForm.description = ''
+  createVisible.value = true
+}
+
+async function submitCreate() {
+  if (!createForm.name.trim()) {
+    ElMessage.warning('请输入知识库名称')
+    return
+  }
+  creating.value = true
+  try {
+    const kb = await kbApi.create({ name: createForm.name.trim(), description: createForm.description })
+    ElMessage.success('知识库已创建')
+    createVisible.value = false
+    await loadKbs()
+    selectKb(kb.id)
+  } catch {
+    /* 拦截器已提示（重名 409 等） */
+  } finally {
+    creating.value = false
+  }
+}
+
+// ---------- 上传 ----------
+function beforeUpload(file) {
+  if (selectedKbId.value == null) {
+    ElMessage.warning('请先选择或新建知识库')
+    return false
+  }
+  const ok = /\.(pdf|txt)$/i.test(file.name)
+  if (!ok) ElMessage.error('仅支持 PDF / TXT 文件')
+  return ok
+}
+
+function doUpload(option) {
+  const file = option.file
+  const track = reactive({ uid: file.uid, name: file.name, percent: 0, status: 'uploading' })
+  uploads.value.push(track)
+  const form = new FormData()
+  form.append('file', file)
+
+  request
+    .post(`/api/kb/${selectedKbId.value}/documents`, form, {
+      onUploadProgress: (e) => {
+        const total = e.total || file.size
+        track.percent = total ? Math.min(99, Math.round((e.loaded * 100) / total)) : 0
+        option.onProgress({ percent: track.percent }, file)
+      },
+    })
+    .then((res) => {
+      track.percent = 100
+      track.status = 'done'
+      option.onSuccess(res, file)
+      ElMessage.success(`已上传：${file.name}`)
+      loadDocs()
+      loadKbs()
+    })
+    .catch((err) => {
+      track.status = 'error'
+      option.onError(err, file)
+    })
+    .finally(() => {
+      setTimeout(() => {
+        uploads.value = uploads.value.filter((u) => u.uid !== file.uid)
+      }, 1600)
+    })
+}
+
+// ---------- 删除文档 ----------
+async function removeDoc(row) {
+  try {
+    await ElMessageBox.confirm(`确认删除文档「${row.filename}」？将清理其向量与切片。`, '删除确认', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      confirmButtonClass: 'el-button--danger',
+    })
+  } catch {
+    return // 取消
+  }
+  await docApi.remove(row.id)
+  ElMessage.success('文档已删除')
+  loadDocs()
+  loadKbs()
+}
+
+// ---------- 重建索引 ----------
+async function doReindex() {
+  if (selectedKbId.value == null) return
+  await kbApi.reindex(selectedKbId.value)
+  reindex.value = { state: 'pending' }
+  ElMessage.success('重建索引任务已启动')
+  startReindexPolling()
+}
+
+onMounted(loadKbs)
+onBeforeUnmount(clearTimers)
 </script>
 
 <template>
-  <div class="page-container">
-    <h1 class="page-title">知识库管理</h1>
-    <el-alert type="info" :closable="false">
-      <template #title>
-        知识库创建、文档拖拽上传、索引重建等功能将在第 7 周（Day 32）实现。
+  <div class="kb-page">
+    <!-- 左：知识库列表 -->
+    <aside class="kb-list">
+      <div class="panel-head">
+        <span class="panel-title"><el-icon><Collection /></el-icon> 知识库</span>
+        <el-button type="primary" size="small" @click="openCreate">
+          <el-icon><Plus /></el-icon>
+          新建
+        </el-button>
+      </div>
+      <el-scrollbar class="list-scroll">
+        <div
+          v-for="k in kbs"
+          :key="k.id"
+          class="kb-item"
+          :class="{ active: k.id === selectedKbId }"
+          @click="selectKb(k.id)"
+        >
+          <div class="kb-name">{{ k.name }}</div>
+          <div class="kb-meta">
+            <el-icon><Document /></el-icon>
+            <span>{{ k.document_count }} 文档</span>
+            <el-divider direction="vertical" />
+            <span>v{{ k.version }}</span>
+          </div>
+        </div>
+        <el-empty v-if="!kbs.length" description="暂无知识库" :image-size="60" />
+      </el-scrollbar>
+    </aside>
+
+    <!-- 右：详情 -->
+    <section class="kb-detail">
+      <template v-if="selectedKb">
+        <div class="detail-head">
+          <div class="dh-title">
+            <h2>{{ selectedKb.name }}</h2>
+            <p v-if="selectedKb.description" class="dh-desc">{{ selectedKb.description }}</p>
+          </div>
+          <div class="dh-actions">
+            <el-tag v-if="reindex && reindex.state !== 'unknown'" :type="reindexType(reindex.state)" size="small">
+              重建：{{ reindexText(reindex.state) }}
+              <template v-if="reindex.state === 'completed' && reindex.total_vectors != null">
+                （{{ reindex.total_vectors }} 向量）
+              </template>
+            </el-tag>
+            <el-button :disabled="reindexActive" :loading="reindexActive" @click="doReindex">
+              <el-icon><Refresh /></el-icon>
+              重建索引
+            </el-button>
+          </div>
+        </div>
+
+        <!-- 上传 -->
+        <el-upload
+          class="uploader"
+          drag
+          multiple
+          accept=".pdf,.txt"
+          :show-file-list="false"
+          :data="{}"
+          :before-upload="beforeUpload"
+          :http-request="doUpload"
+        >
+          <el-icon class="up-icon"><UploadFilled /></el-icon>
+          <div class="up-text">将文件拖到此处，或 <em>点击上传</em></div>
+          <template #tip>
+            <div class="up-tip">支持 PDF / TXT，上传后自动解析、清洗、切分并建立向量与 BM25 索引</div>
+          </template>
+        </el-upload>
+
+        <!-- 上传进度 -->
+        <div v-if="uploads.length" class="uploads">
+          <div v-for="u in uploads" :key="u.uid" class="up-row">
+            <span class="up-name">{{ u.name }}</span>
+            <el-progress
+              :percentage="u.percent"
+              :status="u.status === 'error' ? 'exception' : u.status === 'done' ? 'success' : ''"
+              :stroke-width="8"
+              style="flex: 1"
+            />
+          </div>
+        </div>
+
+        <!-- 文档列表 -->
+        <el-table :data="docs" v-loading="docsLoading" class="doc-table" empty-text="暂无文档">
+          <el-table-column prop="filename" label="文件名" min-width="220" show-overflow-tooltip />
+          <el-table-column prop="file_type" label="类型" width="80" />
+          <el-table-column label="大小" width="110">
+            <template #default="{ row }">{{ fmtSize(row.size) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="110">
+            <template #default="{ row }">
+              <el-tag :type="statusType(row.status)" size="small" effect="light">{{ statusText(row.status) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="180">
+            <template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="90" fixed="right">
+            <template #default="{ row }">
+              <el-button type="danger" text size="small" @click="removeDoc(row)">
+                <el-icon><Delete /></el-icon>
+                删除
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
       </template>
-    </el-alert>
-    <el-empty description="暂无知识库" class="mt">
-      <el-button type="primary" disabled>
-        <el-icon><Plus /></el-icon>
-        新建知识库
-      </el-button>
-    </el-empty>
+
+      <el-empty v-else description="请选择或新建知识库" />
+    </section>
+
+    <!-- 新建对话框 -->
+    <el-dialog v-model="createVisible" title="新建知识库" width="440px">
+      <el-form label-width="60px" @submit.prevent>
+        <el-form-item label="名称" required>
+          <el-input v-model="createForm.name" maxlength="100" show-word-limit placeholder="全局唯一" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="createForm.description" type="textarea" :rows="2" maxlength="500" show-word-limit />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createVisible = false">取消</el-button>
+        <el-button type="primary" :loading="creating" @click="submitCreate">创建</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
-.mt {
-  margin-top: 24px;
+.kb-page {
+  display: flex;
+  height: calc(100vh - 60px);
+}
+.kb-list {
+  flex: 0 0 260px;
+  border-right: 1px solid var(--el-border-color-light);
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.list-scroll {
+  flex: 1;
+}
+.kb-item {
+  padding: 12px 16px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+.kb-item:hover {
+  background: var(--el-fill-color-light);
+}
+.kb-item.active {
+  background: var(--el-color-primary-light-9);
+  border-left-color: var(--el-color-primary);
+}
+.kb-name {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kb-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.kb-detail {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.dh-title h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.dh-desc {
+  margin: 6px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+.dh-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.uploader {
+  margin-bottom: 12px;
+}
+.uploader :deep(.el-upload-dragger) {
+  padding: 22px;
+}
+.up-icon {
+  font-size: 42px;
+  color: var(--el-text-color-placeholder);
+}
+.up-text {
+  font-size: 14px;
+  color: var(--el-text-color-regular);
+}
+.up-text em {
+  color: var(--el-color-primary);
+  font-style: normal;
+}
+.up-tip {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-top: 6px;
+}
+.uploads {
+  margin-bottom: 14px;
+}
+.up-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.up-name {
+  flex: 0 0 200px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-table {
+  width: 100%;
 }
 </style>

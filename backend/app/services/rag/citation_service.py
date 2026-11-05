@@ -39,6 +39,24 @@ def _fallback_doc_name(document_id: int | None) -> str:
     return f"文档{document_id}" if document_id is not None else "未知文档"
 
 
+def _make_snippet(content: str | None, section_title: str | None, snippet_chars: int) -> str:
+    """构造引用片段预览（去除与所属章节标题重复的首行后再截断）。
+
+    PDF / 带标题解析下，切分器会把章节标题作为 chunk 正文首行，同时它又是
+    section_title，导致前端引用卡片「章节」与「片段首行」重复。仅当正文确以标题
+    起始时才剥离开头标题（标题独占整块、无后续正文时保留原标题）。
+    """
+    text = content or ""
+    title = (section_title or "").strip()
+    if title:
+        lead = text.lstrip()
+        if lead.startswith(title):
+            rest = lead[len(title):].lstrip(" \t\r\n\u3000")
+            if rest:
+                text = rest
+    return text[:snippet_chars]
+
+
 def _resolve_doc_names_by_ids(db: Session | None, doc_ids: set[int]) -> dict[int, str]:
     """批量回表解析 document_id -> filename；db 为空或无有效 id 时返回 {}。"""
     if db is None or not doc_ids:
@@ -73,7 +91,7 @@ def build_citations(
                 "document_name": name,
                 "page_no": c.page_no,
                 "section_title": c.section_title,
-                "snippet": (c.content or "")[:snippet_chars],
+                "snippet": _make_snippet(c.content, c.section_title, snippet_chars),
                 "relevance_score": round(c.score, 4),
             }
         )
@@ -103,7 +121,7 @@ def citations_from_snapshot(snapshot: dict | None, db: Session | None = None) ->
                 "document_name": name,
                 "page_no": item.get("page_no"),
                 "section_title": item.get("section_title"),
-                "snippet": item.get("preview") or "",
+                "snippet": _make_snippet(item.get("preview"), item.get("section_title"), SNIPPET_CHARS),
                 "relevance_score": round(score, 4) if isinstance(score, (int, float)) else None,
             }
         )
