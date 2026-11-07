@@ -15,7 +15,10 @@ import pytest
 from app.core.config import PROJECT_ROOT, settings
 from app.services.retrieval.embedding import (
     MAX_BATCH_SIZE,
+    MAX_INPUT_TOKENS,
     EmbeddingService,
+    clip_to_token_limit,
+    estimate_api_tokens,
 )
 
 
@@ -61,6 +64,45 @@ def test_embed_batch(svc):
 def test_embed_empty(svc):
     """空列表 -> 空列表（不触发 API 调用）。"""
     assert svc.encode([]) == []
+
+
+def test_overlong_input_succeeds_after_clip(svc):
+    """回归：单条远超 512 token 的文本（OCR 代码/公式混排典型产物）必须能拿到向量。
+
+    修复前：硅基流动对超限输入返回 HTTP 400，一坏 chunk 打断整库建库（Qdrant 零向量）。
+    修复后：发送前裁切到 MAX_INPUT_TOKENS 以内，正常返回 1024 维向量。
+    """
+    long_cjk = "过拟合是指模型在训练集上表现良好但在新数据上表现变差。" * 60  # ~1500 字
+    mixed = ("梯度下降 update " * 120) + "conv2=tf.nn.relu(conv2) yi=∑（x-w)" * 40
+    for text in (long_cjk, mixed):
+        assert estimate_api_tokens(text) > MAX_INPUT_TOKENS  # 确保真的超限
+        vecs = svc.encode([text])
+        assert len(vecs) == 1 and len(vecs[0]) == settings.EMBEDDING_DIM
+
+
+def test_clip_keeps_short_text_untouched():
+    """未超限文本原样返回（包含空串/None 转正后的空串）。"""
+    for text in ("", "混合检索结合 BM25", "a" * 100):
+        assert clip_to_token_limit(text) == text
+
+
+def test_clip_result_within_token_limit():
+    """裁切结果估算必在上限内：纯中文、OCR 中英/代码混排两类都要盖住。"""
+    cases = [
+        "知" * 1200,
+        ("中文说明 " * 20) + ("conv2=tf.nn.relu(" * 200),
+        "机器学习" * 300 + " " + "loss function gradient " * 120,
+    ]
+    for text in cases:
+        clipped = clip_to_token_limit(text)
+        assert estimate_api_tokens(clipped) <= MAX_INPUT_TOKENS, text[:20]
+        assert len(clipped) < len(text)  # 确实发生了截断
+
+
+def test_estimate_is_conservative_for_non_cjk():
+    """非中文字符的估算比切分用的「每 4 字 1 token」更严（否则 OCR 乱排会越过上限）。"""
+    latin = "x" * 1000
+    assert estimate_api_tokens(latin) > len(latin) // 4
 
 
 def test_embed_order_preserved(svc):

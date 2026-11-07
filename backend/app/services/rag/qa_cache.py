@@ -4,6 +4,8 @@ Key = ``qa:{kb_id}:{kb_version}:{sha256(query)}``，TTL 默认 1 小时。
 
 - kb_id 纳入 Key（修正计划中仅用 kb_version 的跨库碰撞风险：各知识库 version 均从 1 起）
 - kb.version 在文档增删 / reindex 时递增（Day 14），旧 version 的 key 因不再被读而自然过期失效
+- **kb_id 为 None（全库问答）时不走缓存**：失效域横跨多个知识库，单一 kb.version 无法表达“哪个库变了”，
+  宁可不缓存也不能返回陈旧答案；全库问答仍正常落库，仅失去缓存加速
 - Redis 不可用或读写 / 序列化异常一律静默降级（读返回未命中、写直接跳过），绝不阻断问答链路
 """
 from __future__ import annotations
@@ -25,8 +27,8 @@ def _key(kb_id: int | None, kb_version: int, query: str) -> str:
 
 
 def get(query: str, kb_id: int | None, kb_version: int) -> dict | None:
-    """读取缓存；未命中、缓存关闭或任何异常均返回 None（降级到实时生成）。"""
-    if not settings.QA_CACHE_ENABLED:
+    """读取缓存；未命中、缓存关闭、全库问答或任何异常均返回 None（降级到实时生成）。"""
+    if not settings.QA_CACHE_ENABLED or kb_id is None:
         return None
     key = _key(kb_id, kb_version, query)
     try:
@@ -45,8 +47,8 @@ def get(query: str, kb_id: int | None, kb_version: int) -> dict | None:
 
 
 def set(query: str, kb_id: int | None, kb_version: int, payload: dict, ttl: int | None = None) -> None:
-    """写入缓存；缓存关闭或异常时静默跳过。ttl 缺省取 settings.QA_CACHE_TTL_SECONDS。"""
-    if not settings.QA_CACHE_ENABLED:
+    """写入缓存；缓存关闭、全库问答或异常时静默跳过。ttl 缺省取 settings.QA_CACHE_TTL_SECONDS。"""
+    if not settings.QA_CACHE_ENABLED or kb_id is None:
         return
     key = _key(kb_id, kb_version, query)
     ttl = ttl if ttl is not None else settings.QA_CACHE_TTL_SECONDS

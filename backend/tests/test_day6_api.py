@@ -162,6 +162,21 @@ def test_upload_document_flow(auth_header):
     )
     assert dup.status_code == 409
 
+    # 同名同内容再传 -> 409，但绝不能删掉已入库文档的原始文件
+    #（回归：落盘路径与去重删除路径相同时，曾把 data/raw/{kb_id}/note.txt 一并清掉，
+    #  该文档后续无法重建索引）
+    from app.core.config import settings
+
+    same = client.post(
+        f"/api/kb/{kb_id}/documents",
+        headers=auth_header,
+        files={"file": ("note.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert same.status_code == 409
+    stored_file = settings.upload_dir_path / str(kb_id) / "note.txt"
+    assert stored_file.exists(), "同名重复上传不得删除已入库文档的原始文件"
+    assert stored_file.read_bytes() == content
+
     # 非法类型 -> 400
     bad = client.post(
         f"/api/kb/{kb_id}/documents",
@@ -192,6 +207,50 @@ def test_upload_document_flow(auth_header):
         files={"file": ("a.txt", io.BytesIO(b"hi"), "text/plain")},
     )
     assert anon.status_code in (401, 403)
+
+
+def test_delete_kb_flow(auth_header):
+    """DELETE /api/kb/{id}：删库并一并清理文档/chunks/BM25 pkl/上传目录（误建库清理入口）。"""
+    import uuid
+
+    from app.core.config import settings
+    from app.core.database import SessionLocal
+    from app.models import Document, DocumentChunk
+    from app.services.retrieval.bm25_retriever import _index_path
+
+    name = f"测试知识库-{uuid.uuid4().hex[:8]}"
+    kb_id = client.post("/api/kb", json={"name": name}, headers=auth_header).json()["id"]
+    content = "删除知识库测试内容，涉及混合检索与重排序技术。".encode("utf-8")
+    up = client.post(
+        f"/api/kb/{kb_id}/documents",
+        headers=auth_header,
+        files={"file": ("del.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert up.status_code == 201, up.text
+    doc_id = up.json()["id"]
+
+    # 未认证 -> 401/403
+    assert client.delete(f"/api/kb/{kb_id}").status_code in (401, 403)
+
+    d = client.delete(f"/api/kb/{kb_id}", headers=auth_header)
+    assert d.status_code == 200, d.text
+    body = d.json()
+    assert body["id"] == kb_id and body["name"] == name
+    assert body["vector_removed"] and body["bm25_removed"] and body["file_removed"]
+
+    # 库已不存在：详情 / 再删 均 404
+    assert client.get(f"/api/kb/{kb_id}", headers=auth_header).status_code == 404
+    assert client.delete(f"/api/kb/{kb_id}", headers=auth_header).status_code == 404
+
+    # 派生数据一并消失（ORM 级联）
+    db = SessionLocal()
+    try:
+        assert db.query(Document).filter(Document.id == doc_id).first() is None
+        assert db.query(DocumentChunk).filter(DocumentChunk.document_id == doc_id).count() == 0
+    finally:
+        db.close()
+    assert not _index_path(kb_id).exists()
+    assert not (settings.upload_dir_path / str(kb_id)).exists()
 
 
 def test_list_documents(auth_header):

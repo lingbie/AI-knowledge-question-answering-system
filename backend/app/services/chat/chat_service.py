@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 
 from sqlalchemy.orm import Session
 
@@ -18,6 +19,7 @@ from app.services.llm.siliconflow_service import LLMService
 from app.services.rag import qa_cache
 from app.services.rag.citation_service import build_citations
 from app.services.rag.rag_service import AnswerResult, generate_answer
+from app.services.rag.stream_service import answer_stream
 from app.services.rerank.reranker_service import RerankerService
 from app.services.retrieval.dense_retriever import DenseRetriever
 
@@ -25,9 +27,16 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TITLE = "新会话"
 
+# 流式未完成（生成中断 / 客户端断开）且未收到任何 token 时的占位文本，避免遗留空消息
+INTERRUPTED_TEXT = "（本次回答已中断）"
 
-def create_conversation(db: Session, user_id: int, kb_id: int, title: str = "") -> Conversation:
-    """在指定知识库下为用户创建会话；标题留空用默认「新会话」。"""
+
+def _event(event: str, data) -> dict:
+    return {"event": event, "data": data}
+
+
+def create_conversation(db: Session, user_id: int, kb_id: int | None, title: str = "") -> Conversation:
+    """为用户创建会话；kb_id 为空表示不限定库的全库会话，标题留空用默认「新会话」。"""
     conv = Conversation(user_id=user_id, kb_id=kb_id, title=(title or DEFAULT_TITLE)[:200])
     db.add(conv)
     db.commit()
@@ -154,3 +163,118 @@ def ask(
         "llm_ms": ans.llm_ms,
         "total_tokens": ans.total_tokens,
     }
+
+
+def ask_stream(
+    db: Session,
+    conversation: Conversation,
+    query: str,
+    *,
+    llm: LLMService | None = None,
+    dense_retriever: DenseRetriever | None = None,
+    reranker: RerankerService | None = None,
+    top_n: int | None = None,
+) -> Iterator[dict]:
+    """流式问答的落库编排：与 ask() 同构（先占位后回填），但答案逐段 yield。
+
+    事件序列：meta ->（命中：token/citations/done）或 answer_stream 的原样事件。
+    meta 携带 conversation_id / message_id，供前端持有会话以便续问与恢复历史。
+
+    无论正常结束、生成中断还是客户端断开（GeneratorExit），都会回填 assistant 消息为
+    已生成的部分（无内容则记 INTERRUPTED_TEXT），绝不遗留空消息行。
+    全库会话（kb_id=None）不走 QA 缓存（见 qa_cache 说明），但仍正常落库与记检索日志。
+    """
+    query = (query or "").strip()
+    kb_id = conversation.kb_id
+    version = _kb_version(db, kb_id) if kb_id is not None else 0
+
+    # 首个提问且标题仍为默认 -> 用问题作会话标题
+    first = db.query(Message).filter(Message.conversation_id == conversation.id).count() == 0
+    if first and (conversation.title or DEFAULT_TITLE) == DEFAULT_TITLE:
+        conversation.title = query[:200] or DEFAULT_TITLE
+        db.commit()
+
+    user_msg = Message(conversation_id=conversation.id, role="user", content=query)
+    db.add(user_msg)
+    db.commit()
+    db.refresh(user_msg)
+
+    # 占位 assistant 消息（先提交拿 message_id，供 answer_stream 内 log_retrieval 关联）
+    a_msg = Message(conversation_id=conversation.id, role="assistant", content="", citations_json=None)
+    db.add(a_msg)
+    db.commit()
+    db.refresh(a_msg)
+
+    parts: list[str] = []
+    citations: list = []
+    done: dict = {}
+    finalized = False
+
+    def _finalize(*, cache: bool = True) -> None:
+        """回填 assistant 消息（幂等）：结束 / 中断 / 断开只会真正写一次。"""
+        nonlocal finalized
+        if finalized:
+            return
+        finalized = True
+        answer = "".join(parts)
+        a_msg.content = answer or INTERRUPTED_TEXT
+        a_msg.citations_json = citations or None
+        llm_ms = done.get("llm_ms")
+        a_msg.latency_ms = int(round(llm_ms)) if llm_ms else None
+        db.commit()
+        if cache and kb_id is not None and answer and not done.get("error"):
+            qa_cache.set(query, kb_id, version, {
+                "answer": answer,
+                "citations": citations,
+                "refused": bool(done.get("refused")),
+                "top_score": done.get("top_score"),
+                "degraded": bool(done.get("degraded", False)),
+            })
+
+    try:
+        yield _event("meta", {
+            "conversation_id": conversation.id,
+            "message_id": a_msg.id,
+            "user_message_id": user_msg.id,
+            "kb_id": kb_id,
+        })
+
+        cached = qa_cache.get(query, kb_id, version) if kb_id is not None else None
+        if cached is not None:
+            answer = cached.get("answer", "")
+            citations = cached.get("citations") or []
+            parts.append(answer)
+            done = {
+                "refused": bool(cached.get("refused")),
+                "cache_hit": True,
+                "answer_chars": len(answer),
+                "evidence_count": len(citations),
+                "citations_count": len(citations),
+                "top_score": cached.get("top_score"),
+                "degraded": bool(cached.get("degraded", False)),
+                "retrieval_ms": 0.0,
+                "llm_ms": 0.0,
+            }
+            logger.info("SSE QA 缓存命中 conv=%s kb=%s ver=%s", conversation.id, kb_id, version)
+            yield _event("token", answer)
+            yield _event("citations", citations)
+            yield _event("done", done)
+            _finalize(cache=False)  # 命中不再回写缓存
+            return
+
+        for ev in answer_stream(
+            query, kb_id, db=db, llm=llm, dense_retriever=dense_retriever,
+            reranker=reranker, top_n=top_n, message_id=a_msg.id,
+        ):
+            etype, data = ev["event"], ev["data"]
+            if etype == "token":
+                parts.append(data)
+            elif etype == "citations":
+                citations = data or []
+            elif etype == "done":
+                done = data or {}
+            yield ev
+        _finalize()
+    finally:
+        # 覆盖生成器被提前关闭（客户端断开）与异常传播两条路径
+        _finalize()

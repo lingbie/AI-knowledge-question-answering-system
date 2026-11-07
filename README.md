@@ -29,6 +29,7 @@
 | Embedding | 硅基流动 API `BAAI/bge-large-zh-v1.5` |
 | Reranker | 硅基流动 API `BAAI/bge-reranker-v2-m3` |
 | 大模型 | 硅基流动 API `deepseek-ai/DeepSeek-V3` |
+| 扫描版文档 OCR | 硅基流动 API `Qwen/Qwen3-VL-30B-A3B-Instruct`（逐页转带页码标记的 Markdown） |
 | 关键词检索 | rank_bm25 + jieba + 自定义术语词典 |
 | 排名融合 | RRF（k=60，Top-M=15） |
 | 通信 | RESTful API + SSE 流式输出 |
@@ -57,10 +58,12 @@ knowledge-qa-system/
 │   │   └── utils/
 │   ├── tests/
 │   ├── alembic/
+│   ├── scripts/     # 命令行工具（OCR 批量 / 入库 / 质检 / 问答抽查）
 │   ├── requirements.txt
 │   └── .env.example
 ├── data/
 │   ├── raw/           # 原始文档
+│   ├── ocr/           # VLM OCR 产物（带页码标记的 Markdown）
 │   ├── processed/     # BM25 索引、术语词典
 │   └── eval/          # 评价集
 ├── deploy/
@@ -112,11 +115,47 @@ cd deploy
 docker-compose up -d
 ```
 
+### 5. 扫描版教材入库（VLM OCR 预处理）
+
+教材 PDF 多为纯图片（单本 280–460MB、文字层为空），直接上传解不出正文；
+转成「图片 + 隐形文字层」的搜索版也不行——隐形层字号只有 4–6pt，会让基于字号判标题的
+解析器彻底失效（实测 1216 个切片出现 1013 个不同标题，其中 35% 是出版社信息/公式碎片，均长仅 91 字）。
+因此以扫描版统一走「先 OCR 成 Markdown，再当作文档上传」：
+
+```powershell
+cd backend
+$env:PYTHONPATH="."
+
+# 1) 逐页 OCR（断点续跑：中断后重跑同一命令即可，已完成的页走页缓存）
+.\venv\Scripts\python.exe -m scripts.ocr_textbook --all
+#    单本试点：--pdf "..\data\raw\数据结构.pdf" --pages 100-120
+
+# 2) 质量闸门：均长 / 失败页率 / 页码覆盖率 / 可疑标题率 / 超长切片率，不达标退出码 1
+.\venv\Scripts\python.exe -m scripts.ocr_quality --all
+
+# 3) 入库：建库 + 上传 + 轮询建库状态，打印每本的 chunk / 向量数
+.\venv\Scripts\python.exe -m scripts.load_kb --kb 数据结构 --file "..\data\ocr\数据结构.md"
+
+# 4) 抽查：走线上同一条 SSE 链路，打印拒答标志与引用的页码 / 小节标题
+.\venv\Scripts\python.exe -m scripts.check_kb --kb-id 983 --question "什么是广义表"
+```
+
+要点：
+
+- 产物格式：`<!-- PAGE:页码 -->` 标记行 + 该页 Markdown；识别失败的页写 `<!-- PAGE:n FAILED -->`，
+  入库时整页跳过，不会变成检索证据。页码来自写入端而不是模型识别，因此引用卡片上的「p104」是真实书页。
+- `md_parser` 负责还原页码与标题层级，并保护 ``` 代码围栏（C 预处理指令 `#include` 开头像 Markdown 标题）、
+  丢弃跨页重复出现的「第N章」纸质页眉。
+- 选型依据见 `backend/app/services/ingestion/vlm_ocr.py` 模块说明；可用 `VLM_OCR_MODEL` 替换。
+- 单页约 10–20 秒（`VLM_OCR_WORKERS=5` 并发）；挂机时脚本调用 `SetThreadExecutionState` 阻止
+  Windows 现代待机把进程整段冻结（实测不禁止待机吞吐会从 10.6 s/页 劣化到 60 s/页）。
+- 前端「知识库」页也可直接上传 `.md`（与 `.pdf/.txt` 同一入口，白名单由 `ALLOWED_FILE_TYPES` 控制）。
+
 ---
 
 ## 核心功能
 
-- **知识库与文档入库**：PDF/TXT 上传、解析、清洗、切片、索引与删除重建，保留页码、章节元数据。
+- **知识库与文档入库**：PDF / TXT / Markdown（扫描版 OCR 产物）上传、解析、清洗、切片、索引与删除重建，保留页码、章节元数据。
 - **混合检索**：BM25 + Dense 双路召回，RRF 融合。
 - **重排序**：硅基流动 Cross-Encoder Reranker 二阶段精排。
 - **RAG 问答**：证据约束生成，引用溯源（文档名/页码/章节/片段），证据不足拒答，SSE 流式输出。

@@ -45,10 +45,11 @@ def read_text_file(path: Path) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
-def _detect_heading(paragraph: str) -> tuple[bool, int | None, str | None]:
+def detect_heading(paragraph: str) -> tuple[bool, int | None, str | None]:
     """判断段落是否为标题，返回 (is_heading, level, 标题文本)。
 
     仅当段落为单行且不超过长度上限时才可能是标题。
+    md_parser 共用此函数，OCR 产物的 Markdown 层级由此还原为 heading + level。
     """
     text = paragraph.strip()
     if not text or "\n" in text or len(text) > _HEADING_MAX_LEN:
@@ -99,7 +100,7 @@ def parse_txt(path: str | Path) -> list[ParsedBlock]:
     for para in paragraphs:
         if not para:
             continue
-        is_heading, level, heading_text = _detect_heading(para)
+        is_heading, level, heading_text = detect_heading(para)
         if is_heading:
             current_section = heading_text
             metadata = {

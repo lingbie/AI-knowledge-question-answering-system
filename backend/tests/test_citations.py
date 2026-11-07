@@ -476,17 +476,31 @@ def test_collection(monkeypatch):
 
 @pytest.fixture()
 def clean_redis():
+    """只删除本用例期间新增的 index:* key。
+
+    全局 delete 会把并行运行的开发服务、或用户此时正在入库的真实教材进度一并抹掉。
+    """
+    try:
+        before = set(redis_client.keys("index:*"))
+    except Exception:  # noqa: BLE001
+        before = set()
     yield
     try:
-        keys = redis_client.keys("index:*")
-        if keys:
-            redis_client.delete(*keys)
+        new = [k for k in redis_client.keys("index:*") if k not in before]
+        if new:
+            redis_client.delete(*new)
     except Exception:  # noqa: BLE001
         pass
 
 
 def _cleanup_kb(kb_id: int) -> None:
     clear_bm25_index(kb_id)
+    try:  # kb_id 由本用例独占，顺带清掉它写过的 QA 缓存（TTL 1 小时，不应留给后续用例）
+        keys = redis_client.keys(f"qa:{kb_id}:*")
+        if keys:
+            redis_client.delete(*keys)
+    except Exception:  # noqa: BLE001
+        pass
     db = SessionLocal()
     try:
         kb = db.get(KnowledgeBase, kb_id)

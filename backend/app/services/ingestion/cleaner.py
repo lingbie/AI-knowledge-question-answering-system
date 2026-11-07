@@ -3,6 +3,9 @@
 对解析器（PDF / TXT）产出的 ParsedBlock 列表做统一清洗：
 - 去除控制字符、零宽字符等异常字符
 - 归一化换行与空白（\r\n -> \n，多空格/制表符 -> 单空格，行首尾空白）
+- 丢弃退化行：整行无任何字母/数字/汉字（如 OCR 把分隔线识成一串减号或转义下划线）
+  的行直接删掉。这类行既进不了 Embedding（符号密集，真实 token 远超估算、被 API 拒 400），
+  又会让 BM25 命中一堆无意义片段，不属正文，应在此处一次性清除
 - CJK 感知的软换行合并：段内相邻行按中英文边界拼接（中文不加空格，英文加空格）
 - 页眉页脚剔除：跨多页重复出现的短行（如页码、章节页眉）视为页眉页脚并移除
 
@@ -41,6 +44,29 @@ def strip_abnormal_chars(text: str) -> str:
     return text
 
 
+# 退化行判定的最短长度：低于此长度的一行符号可能是表格分隔等有意义内容
+_DEGENERATE_MIN_LEN = 6
+
+
+def is_degenerate_line(line: str) -> bool:
+    """整行没有任何字母 / 数字 / 汉字（``str.isalnum()`` 对 CJK 也为 True）时视为退化行。
+
+    典型样本：《MySQL》里 527 字符的减号表格线、《web前端》里 596 字符的转义下划线串
+    （均来自扫描版教材分隔线的 OCR 误识）。
+    """
+    s = line.strip()
+    if len(s) < _DEGENERATE_MIN_LEN:
+        return False
+    return not any(ch.isalnum() for ch in s)
+
+
+def drop_degenerate_lines(text: str) -> str:
+    """逐行剔除退化行（保留其余行的顺序与换行结构）。"""
+    if not text:
+        return text
+    return "\n".join(ln for ln in text.split("\n") if not is_degenerate_line(ln))
+
+
 def normalize_whitespace(text: str) -> str:
     """归一化换行与空白，但不合并行（保留 \n 结构）。"""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -63,9 +89,10 @@ def join_wrapped_lines(text: str) -> str:
 
 
 def clean_text(text: str) -> str:
-    """清洗单段文本：去异常字符 -> 归一化空白 -> 合并软换行。"""
+    """清洗单段文本：去异常字符 -> 归一化空白 -> 剔除退化行 -> 合并软换行。"""
     text = strip_abnormal_chars(text)
     text = normalize_whitespace(text)
+    text = drop_degenerate_lines(text)
     text = join_wrapped_lines(text)
     return text.strip()
 

@@ -3,6 +3,8 @@
 策略（对应实施计划 Day 9）：
 - 优先按标题/段落边界切分：遇到标题强制断块（标题不跨话题做重叠），
   其余按 token 预算贪心聚合相邻块
+- token 一律用 app.utils.tokens.estimate_tokens 估算（与 Embedding 发送同一口径），
+  保证 chunk 不会超模型上限，不需要在发送前被截断
 - fallback 固定长度：单个块超过 chunk_size 时，按句子边界拆分为 <= chunk_size 的片段
   （句子仍超长则按字符硬切）
 - 相邻 Chunk 保留 overlap 个 token 的重叠（在贪心聚合处统一处理，避免重复重叠）
@@ -24,10 +26,12 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models import Document, DocumentChunk
 from app.services.ingestion.cleaner import clean_blocks
+from app.services.ingestion.md_parser import parse_md
 from app.services.ingestion.pdf_parser import ParsedBlock, parse_pdf
 from app.services.ingestion.storage import resolve_path
-from app.services.ingestion.text_utils import count_tokens, join_cjk_aware
+from app.services.ingestion.text_utils import join_cjk_aware
 from app.services.ingestion.txt_parser import parse_txt
+from app.utils.tokens import estimate_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +74,7 @@ def _hard_split(text: str, chunk_size: int) -> list[str]:
     cur = ""
     cur_tokens = 0
     for ch in text:
-        ct = count_tokens(ch)
+        ct = estimate_tokens(ch)
         if cur and cur_tokens + ct > chunk_size:
             pieces.append(cur)
             cur = ""
@@ -92,7 +96,7 @@ def _split_oversized(text: str, chunk_size: int) -> list[str]:
     cur: list[str] = []
     cur_tokens = 0
     for sent in sentences:
-        st = count_tokens(sent)
+        st = estimate_tokens(sent)
         if st > chunk_size:
             # 当前累积先落地，再对超长句硬切
             if cur:
@@ -120,7 +124,7 @@ def _take_tail(text: str, max_tokens: int) -> str:
     tail: list[str] = []
     tail_tokens = 0
     for sent in reversed(sentences):
-        st = count_tokens(sent)
+        st = estimate_tokens(sent)
         if tail_tokens + st > max_tokens:
             break
         tail.insert(0, sent)
@@ -135,7 +139,7 @@ def _char_tail(text: str, max_tokens: int) -> str:
     result = ""
     tokens = 0
     for ch in reversed(text):
-        ct = count_tokens(ch)
+        ct = estimate_tokens(ch)
         if tokens + ct > max_tokens:
             break
         result = ch + result
@@ -158,7 +162,7 @@ def _expand_units(blocks: list[ParsedBlock], chunk_size: int, overlap: int) -> l
         page_no = b.page_no
         section = b.metadata.get("section_title")
         is_heading = b.metadata.get("type") == "heading"
-        if not is_heading and count_tokens(text) > piece_budget:
+        if not is_heading and estimate_tokens(text) > piece_budget:
             for piece in _split_oversized(text, piece_budget):
                 if piece.strip():
                     units.append((piece, page_no, section, False))
@@ -219,7 +223,7 @@ def chunk_blocks(
         chunks.append(_make_chunk(len(chunks), content, page_no, section, document_id, kb_id))
         if carry and overlap > 0:
             prev_tail = _take_tail(body, overlap)
-            prev_tail_tokens = count_tokens(prev_tail)
+            prev_tail_tokens = estimate_tokens(prev_tail)
         else:
             prev_tail = ""
             prev_tail_tokens = 0
@@ -230,7 +234,7 @@ def chunk_blocks(
         # 标题强制断块，且不跨话题保留重叠
         if is_heading and buffer:
             emit(carry=False)
-        t = count_tokens(text)
+        t = estimate_tokens(text)
         budget = chunk_size - prev_tail_tokens
         if buffer and buf_tokens + t > budget:
             emit(carry=True)
@@ -260,6 +264,9 @@ def _parse_by_type(file_type: str, path: Path) -> list[ParsedBlock]:
         return parse_pdf(path)
     if ft == "txt":
         return parse_txt(path)
+    if ft == "md":
+        # OCR 产物（带 <!-- PAGE:n --> 标记）走这里，页码与标题层级都能还原
+        return parse_md(path)
     raise ValueError(f"不支持的文件类型：{file_type}")
 
 

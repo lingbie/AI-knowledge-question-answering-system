@@ -11,15 +11,17 @@ class KBCreate(BaseModel):
 
 
 class KBOut(BaseModel):
-    """知识库信息"""
+    """知识库信息（manageable 由服务端按当前用户计算，前端据此控制写操作按钮显隐）"""
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     name: str
     description: str
+    owner_id: int | None = None
     version: int
     status: str
     document_count: int = 0
+    manageable: bool = False
     created_at: datetime
     updated_at: datetime
 
@@ -69,3 +71,28 @@ class ReindexStatusOut(BaseModel):
     doc_count: int | None = None
     error: str | None = None
     updated_at: str | None = None
+
+
+VERSION_ACTION_TEXT = {
+    "create": "创建知识库",
+    "document_add": "新增文档",
+    "document_delete": "删除文档",
+    "reindex": "重建索引",
+}
+
+
+class KBVersionOut(BaseModel):
+    """知识库版本流水（仅记变更事实与摘要，不提供回滚）"""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kb_id: int
+    version: int
+    prev_version: int
+    action: str
+    action_text: str = ""
+    document_id: int | None = None
+    detail: str
+    operator_id: int | None = None
+    operator_name: str | None = None
+    created_at: datetime

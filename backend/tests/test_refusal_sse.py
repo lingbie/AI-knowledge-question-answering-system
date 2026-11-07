@@ -7,7 +7,7 @@
    降级低分不硬拒答仍调用、软拒答后处理检测
 3. answer_stream 单元（monkeypatch retrieve + FakeStreamLLM + _resolve_doc_names，无需 infra）：
    事件顺序、正常流式、硬拒答短路、降级不拒答、软拒答、空 query、流式中断
-4. API SSE（dependency_overrides + monkeypatch answer_stream，无需 infra）：SSE 线格式解析、401
+4. API SSE（dependency_overrides + monkeypatch 会话解析与编排入口，无需 infra）：SSE 线格式解析、401
 5. 全链路 e2e（需 MySQL+Qdrant+Redis+Key）：真实检索 + 真实 DeepSeek 流式，校验事件/引用/答案 grounded
 
 运行：.\\venv\\Scripts\\python.exe -m pytest tests/test_refusal_sse.py -v -s
@@ -299,10 +299,15 @@ client = TestClient(app)
 
 
 def test_chat_stream_sse_format(monkeypatch):
-    """经真实 SSE 端点：解析 event/data 行，四类事件齐全，data 可 JSON 往返。"""
+    """经真实 SSE 端点：解析 event/data 行，五类事件齐全，data 可 JSON 往返。
+
+    会话解析与落库编排（_resolve_conversation_id / _stream_events）整体换为 fake，
+    使本用例只验 SSE 线格式、不触库。
+    """
     from app.api import chat as chat_api
 
-    def fake_stream(query, kb_id=None, *, db=None, **kw):
+    def fake_events(conv_id, query):
+        yield {"event": "meta", "data": {"conversation_id": conv_id, "message_id": 9}}
         yield {"event": "status", "data": {"stage": "retrieving"}}
         yield {"event": "token", "data": "部分"}
         yield {"event": "token", "data": "答案"}
@@ -311,7 +316,8 @@ def test_chat_stream_sse_format(monkeypatch):
              "section_title": "第一章", "snippet": "x", "relevance_score": 0.9}]}
         yield {"event": "done", "data": {"refused": False, "evidence_count": 1}}
 
-    monkeypatch.setattr(chat_api, "answer_stream", fake_stream)
+    monkeypatch.setattr(chat_api, "_stream_events", fake_events)
+    monkeypatch.setattr(chat_api, "_resolve_conversation_id", lambda payload, user: 1)
     app.dependency_overrides[get_current_active_user] = (
         lambda: User(id=1, username="u", role="student", status="active")
     )
@@ -327,7 +333,7 @@ def test_chat_stream_sse_format(monkeypatch):
                 elif line.startswith("data:"):
                     parsed.append((cur, line.split(":", 1)[1].strip()))
         names = [n for n, _ in parsed]
-        for want in ("status", "token", "citations", "done"):
+        for want in ("meta", "status", "token", "citations", "done"):
             assert want in names, names
         assert [json.loads(d) for n, d in parsed if n == "token"] == ["部分", "答案"]
         done = json.loads([d for n, d in parsed if n == "done"][0])
@@ -406,17 +412,31 @@ def test_collection(monkeypatch):
 
 @pytest.fixture()
 def clean_redis():
+    """只删除本用例期间新增的 index:* key。
+
+    全局 delete 会把并行运行的开发服务、或用户此时正在入库的真实教材进度一并抹掉。
+    """
+    try:
+        before = set(redis_client.keys("index:*"))
+    except Exception:  # noqa: BLE001
+        before = set()
     yield
     try:
-        keys = redis_client.keys("index:*")
-        if keys:
-            redis_client.delete(*keys)
+        new = [k for k in redis_client.keys("index:*") if k not in before]
+        if new:
+            redis_client.delete(*new)
     except Exception:  # noqa: BLE001
         pass
 
 
 def _cleanup_kb(kb_id: int) -> None:
     clear_bm25_index(kb_id)
+    try:  # kb_id 由本用例独占，顺带清掉它写过的 QA 缓存（TTL 1 小时，不应留给后续用例）
+        keys = redis_client.keys(f"qa:{kb_id}:*")
+        if keys:
+            redis_client.delete(*keys)
+    except Exception:  # noqa: BLE001
+        pass
     db = SessionLocal()
     try:
         kb = db.get(KnowledgeBase, kb_id)

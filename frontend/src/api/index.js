@@ -13,10 +13,14 @@ export const kbApi = {
   list: () => request.get('/api/kb'),
   create: (data) => request.post('/api/kb', data),
   detail: (kbId) => request.get(`/api/kb/${kbId}`),
+  // DELETE /api/kb/{id} -> 清理向量 + BM25 + 文档/切片 + 上传目录 + Redis 索引状态（不可恢复）
+  remove: (kbId) => request.delete(`/api/kb/${kbId}`),
   // Day 32：文档列表 / 重建索引 / 重建状态
   documents: (kbId) => request.get(`/api/kb/${kbId}/documents`),
   reindex: (kbId) => request.post(`/api/kb/${kbId}/reindex`),
   reindexStatus: (kbId) => request.get(`/api/kb/${kbId}/reindex/status`),
+  // 版本流水：谁在何时因何把库从 vN 推到 vN+1（倒序，默认 50 条）
+  versions: (kbId, limit = 50) => request.get(`/api/kb/${kbId}/versions`, { params: { limit } }),
 }
 
 // ========== 文档相关（Day 32 知识库管理页） ==========

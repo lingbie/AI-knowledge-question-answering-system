@@ -67,8 +67,10 @@ pnpm-debug.log*
 # ===========================
 data/raw/*
 data/processed/*
+data/ocr/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+!data/ocr/.gitkeep
 # BM25 术语词典与停用词表是静态资产，需纳入版本管理（*.pkl 索引产物仍忽略）
 !data/processed/ai_terms.txt
 !data/processed/stopwords.txt

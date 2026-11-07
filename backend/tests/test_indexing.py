@@ -106,12 +106,20 @@ def test_collection(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _clean_redis_index_keys():
-    """测试后清理 Redis 中的索引状态孤儿 key（index:*），避免残留。"""
+    """只删除本用例期间新增的 index:* key，避免残留。
+
+    本夹具是 autouse，若改成全局 delete index:*，就会把用户此时正在入库的真实
+    教材进度一并抹掉（前端轮询看不到状态）；隔离靠「只回收自己新增的」而不是洗库。
+    """
+    try:
+        before = set(redis_client.keys("index:*"))
+    except Exception:  # noqa: BLE001
+        before = set()
     yield
     try:
-        keys = redis_client.keys("index:*")
-        if keys:
-            redis_client.delete(*keys)
+        new = [k for k in redis_client.keys("index:*") if k not in before]
+        if new:
+            redis_client.delete(*new)
     except Exception:  # noqa: BLE001
         pass
 
@@ -253,6 +261,35 @@ def test_delete_document_rebuilds_bm25(auth_header, test_collection):
 
 def test_reindex_kb_not_found(auth_header):
     assert client.post("/api/kb/999999/reindex", headers=auth_header).status_code == 404
+
+
+class _StubEmbedding:
+    """含 POISON 文本的调用一律抛错（模拟 API 400），其余正常返回。"""
+
+    max_batch = 3
+
+    def encode(self, texts):
+        self.batches.append(len(texts))
+        if "POISON" in texts:
+            raise RuntimeError("400 The parameter is invalid")
+        return [[0.1, 0.2] for _ in texts]
+
+    def __init__(self) -> None:
+        self.batches: list[int] = []
+
+
+def test_encode_safely_degrades_and_skips_bad_item():
+    """建库容错：单条编码失败只跳过该条，不抛异常、不影响其余 chunk。"""
+    from app.services.retrieval.index_builder import _encode_safely
+
+    stub = _StubEmbedding()
+    texts = [f"chunk-{i}" for i in range(7)] + ["POISON"]
+    out = _encode_safely(stub, texts)
+
+    assert len(out) == len(texts)               # 位置与输入一一对应
+    assert out[-1] is None                      # 坏条返回 None，而不是整批失败
+    assert all(v is not None for v in out[:7])  # 其余 chunk 照常拿到向量
+    assert stub.batches[:2] == [3, 3]           # 正常情况按 max_batch 分批
 
 
 def test_reindex_requires_auth():

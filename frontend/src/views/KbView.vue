@@ -1,10 +1,12 @@
 <script setup>
 // 知识库管理页（Day 32）
-// - 知识库列表 / 创建
+// - 知识库列表 / 创建 / 删除（列表项悬停删除键，误建库可直接清理）
 // - 文档拖拽上传（进度条，经 axios 自定义 http-request 复用 JWT 拦截器）
 // - 文档列表 / 删除
 // - 重建向量索引 + 状态展示
 // - 处理状态轮询（每 3 秒）：文档 pending/processing、重建 pending/indexing 时自动刷新
+// - 归属权限：后端按当前用户下发 manageable，非创建者且非管理员只读（隐藏上传/删除/重建入口）
+// - 版本历史：展示 kb_version_logs 流水（谁在何时因何把库从 vN 推到 vN+1），仅可追溯、不支持回滚
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/api/request'
@@ -19,6 +21,8 @@ const docs = ref([])
 const docsLoading = ref(false)
 const uploads = ref([]) // 自定义上传进度：{ uid, name, percent, status }
 const reindex = ref(null) // { state, total_vectors, doc_count, error }
+const versions = ref([]) // 版本流水（倒序，最多 50 条）
+const versionsLoading = ref(false)
 
 const createVisible = ref(false)
 const creating = ref(false)
@@ -29,6 +33,8 @@ let reindexTimer = null
 
 const selectedKb = computed(() => kbs.value.find((k) => k.id === selectedKbId.value) || null)
 const reindexActive = computed(() => !!reindex.value && REINDEX_ACTIVE.includes(reindex.value.state))
+// 写操作入口显隐依据：完全取服务端的 manageable，不在前端重复归属规则
+const canManage = computed(() => !!selectedKb.value?.manageable)
 
 // ---------- 工具 ----------
 function fmtSize(bytes) {
@@ -81,8 +87,9 @@ async function selectKb(id) {
   selectedKbId.value = id
   docs.value = []
   reindex.value = null
+  versions.value = []
   if (id == null) return
-  await Promise.all([loadDocs(), refreshReindex()])
+  await Promise.all([loadDocs(), refreshReindex(), loadVersions()])
 }
 
 async function loadDocs() {
@@ -103,6 +110,7 @@ function manageDocPolling() {
   } else if (!active && docTimer) {
     clearInterval(docTimer)
     docTimer = null
+    loadVersions() // 入库后台任务跑完才写版本流水，此时刷一次才能看到
   }
 }
 
@@ -125,6 +133,7 @@ function startReindexPolling() {
       clearInterval(reindexTimer)
       reindexTimer = null
       loadKbs() // 重建完成，刷新文档计数
+      loadVersions() // 重建成功会递增版本并落一条 reindex 流水
     }
   }, 3000)
 }
@@ -138,6 +147,30 @@ function clearTimers() {
     clearInterval(reindexTimer)
     reindexTimer = null
   }
+}
+
+// ---------- 版本流水 ----------
+async function loadVersions() {
+  if (selectedKbId.value == null) {
+    versions.value = []
+    return
+  }
+  versionsLoading.value = versions.value.length === 0
+  try {
+    versions.value = await kbApi.versions(selectedKbId.value)
+  } catch {
+    versions.value = [] // 接口异常降级为空列表，不影响库/文档主体功能
+  } finally {
+    versionsLoading.value = false
+  }
+}
+
+const VER_TYPE = { create: 'primary', document_add: 'success', document_delete: 'danger', reindex: 'warning' }
+function verType(action) {
+  return VER_TYPE[action] || 'info'
+}
+function fmtTime(s) {
+  return s ? new Date(s).toLocaleString() : '-'
 }
 
 // ---------- 创建知识库 ----------
@@ -166,14 +199,52 @@ async function submitCreate() {
   }
 }
 
+// ---------- 删除知识库 ----------
+async function removeKb(k) {
+  // 删正在重建索引的库会让后台任务对着已不存在的 kb 跑完，先拦住
+  if (k.id === selectedKbId.value && reindexActive.value) {
+    ElMessage.warning('该知识库正在重建索引，请等待完成后再删除')
+    return
+  }
+  const scope = k.document_count
+    ? `将一并删除 ${k.document_count} 个文档及其切片、向量与关键词索引，以及该库下的历史会话。`
+    : '该库暂无文档。'
+  try {
+    await ElMessageBox.confirm(
+      `确认删除知识库「${k.name}」？${scope}此操作不可恢复。`,
+      '删除确认',
+      {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        confirmButtonClass: 'el-button--danger',
+      },
+    )
+  } catch {
+    return // 取消
+  }
+  try {
+    await kbApi.remove(k.id)
+    ElMessage.success('知识库已删除')
+    // 删的是当前选中库时，loadKbs 会自动切到列表首个；定时器由 selectKb 清理
+    await loadKbs()
+  } catch {
+    /* 拦截器已提示（不存在 404 等） */
+  }
+}
+
 // ---------- 上传 ----------
 function beforeUpload(file) {
   if (selectedKbId.value == null) {
     ElMessage.warning('请先选择或新建知识库')
     return false
   }
-  const ok = /\.(pdf|txt)$/i.test(file.name)
-  if (!ok) ElMessage.error('仅支持 PDF / TXT 文件')
+  if (!canManage.value) {
+    ElMessage.warning('该知识库由他人创建，仅创建者本人与管理员可上传文档')
+    return false
+  }
+  const ok = /\.(pdf|txt|md)$/i.test(file.name)
+  if (!ok) ElMessage.error('仅支持 PDF / TXT / Markdown 文件')
   return ok
 }
 
@@ -226,6 +297,7 @@ async function removeDoc(row) {
   ElMessage.success('文档已删除')
   loadDocs()
   loadKbs()
+  loadVersions()
 }
 
 // ---------- 重建索引 ----------
@@ -260,7 +332,20 @@ onBeforeUnmount(clearTimers)
           :class="{ active: k.id === selectedKbId }"
           @click="selectKb(k.id)"
         >
-          <div class="kb-name">{{ k.name }}</div>
+          <div class="kb-row">
+            <div class="kb-name">{{ k.name }}</div>
+            <el-button
+              v-if="k.manageable"
+              class="kb-del"
+              type="danger"
+              text
+              size="small"
+              title="删除知识库"
+              @click.stop="removeKb(k)"
+            >
+              <el-icon><Delete /></el-icon>
+            </el-button>
+          </div>
           <div class="kb-meta">
             <el-icon><Document /></el-icon>
             <span>{{ k.document_count }} 文档</span>
@@ -287,19 +372,20 @@ onBeforeUnmount(clearTimers)
                 （{{ reindex.total_vectors }} 向量）
               </template>
             </el-tag>
-            <el-button :disabled="reindexActive" :loading="reindexActive" @click="doReindex">
+            <el-button v-if="canManage" :disabled="reindexActive" :loading="reindexActive" @click="doReindex">
               <el-icon><Refresh /></el-icon>
               重建索引
             </el-button>
           </div>
         </div>
 
-        <!-- 上传 -->
+        <!-- 上传：仅创建者本人与管理员可见（服务端同样会回 403） -->
         <el-upload
+          v-if="canManage"
           class="uploader"
           drag
           multiple
-          accept=".pdf,.txt"
+          accept=".pdf,.txt,.md"
           :show-file-list="false"
           :data="{}"
           :before-upload="beforeUpload"
@@ -308,9 +394,18 @@ onBeforeUnmount(clearTimers)
           <el-icon class="up-icon"><UploadFilled /></el-icon>
           <div class="up-text">将文件拖到此处，或 <em>点击上传</em></div>
           <template #tip>
-            <div class="up-tip">支持 PDF / TXT，上传后自动解析、清洗、切分并建立向量与 BM25 索引</div>
+            <div class="up-tip">支持 PDF / TXT / Markdown（扫描版教材的 OCR 产物），单个文件上限 50MB，上传后自动解析、清洗、切分并建立向量与 BM25 索引</div>
           </template>
         </el-upload>
+        <el-alert
+          v-else
+          class="readonly-tip"
+          type="info"
+          :closable="false"
+          show-icon
+          title="只读知识库"
+          description="该知识库由他人创建，仅创建者本人与管理员可上传、删除文档或重建索引；你仍可在问答页检索它。"
+        />
 
         <!-- 上传进度 -->
         <div v-if="uploads.length" class="uploads">
@@ -340,7 +435,7 @@ onBeforeUnmount(clearTimers)
           <el-table-column label="创建时间" width="180">
             <template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="90" fixed="right">
+          <el-table-column v-if="canManage" label="操作" width="90" fixed="right">
             <template #default="{ row }">
               <el-button type="danger" text size="small" @click="removeDoc(row)">
                 <el-icon><Delete /></el-icon>
@@ -349,6 +444,37 @@ onBeforeUnmount(clearTimers)
             </template>
           </el-table-column>
         </el-table>
+
+        <!-- 版本历史：把 kb.version 的每一次递增还原成可阅读的业务变更 -->
+        <div class="ver-block">
+          <div class="ver-head">
+            <span class="ver-title"><el-icon><Clock /></el-icon> 版本历史</span>
+            <span class="ver-sub">
+              当前 v{{ selectedKb.version }}
+              <el-divider direction="vertical" />
+              最近 {{ versions.length }} 条变更
+              <el-divider direction="vertical" />
+              仅记录变更事实，不支持回滚
+            </span>
+          </div>
+          <el-timeline v-if="versions.length || versionsLoading" v-loading="versionsLoading" class="ver-timeline">
+            <el-timeline-item
+              v-for="v in versions"
+              :key="v.id"
+              :type="verType(v.action)"
+              :timestamp="fmtTime(v.created_at)"
+              placement="top"
+            >
+              <div class="ver-line">
+                <el-tag :type="verType(v.action)" size="small" effect="light">{{ v.action_text }}</el-tag>
+                <span class="ver-num">v{{ v.prev_version }} → v{{ v.version }}</span>
+                <span class="ver-detail">{{ v.detail || '（无摘要）' }}</span>
+                <span class="ver-op">{{ v.operator_name || '系统任务' }}</span>
+              </div>
+            </el-timeline-item>
+          </el-timeline>
+          <el-empty v-else description="暂无版本流水" :image-size="50" />
+        </div>
       </template>
 
       <el-empty v-else description="请选择或新建知识库" />
@@ -408,11 +534,30 @@ onBeforeUnmount(clearTimers)
 .kb-item:hover {
   background: var(--el-fill-color-light);
 }
+.kb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+/* 删除键平时略弱化（仍可见），悬停列表项或按钮自身时变清晰 */
+.kb-del {
+  flex: none;
+  padding: 2px;
+  height: 20px;
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.kb-item:hover .kb-del,
+.kb-del:focus-visible {
+  opacity: 1;
+}
 .kb-item.active {
   background: var(--el-color-primary-light-9);
   border-left-color: var(--el-color-primary);
 }
 .kb-name {
+  flex: 1;
   font-size: 14px;
   font-weight: 500;
   margin-bottom: 4px;
@@ -455,6 +600,9 @@ onBeforeUnmount(clearTimers)
 .uploader {
   margin-bottom: 12px;
 }
+.readonly-tip {
+  margin-bottom: 12px;
+}
 .uploader :deep(.el-upload-dragger) {
   padding: 22px;
 }
@@ -493,5 +641,53 @@ onBeforeUnmount(clearTimers)
 }
 .doc-table {
   width: 100%;
+}
+.ver-block {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.ver-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.ver-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ver-sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.ver-timeline {
+  padding-left: 2px;
+  margin-top: 4px;
+}
+.ver-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.ver-num {
+  font-family: var(--el-font-family-mono, monospace);
+  color: var(--el-text-color-regular);
+}
+.ver-detail {
+  color: var(--el-text-color-secondary);
+}
+.ver-op {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 </style>

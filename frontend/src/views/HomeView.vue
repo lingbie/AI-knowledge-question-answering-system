@@ -1,12 +1,16 @@
 <script setup>
-// 智能问答页（Day 31）：知识库选择 + 消息列表（Markdown 渲染）+ 输入框
+// 智能问答页（Day 31；缺陷修复：流式问答落库与会话恢复）
+// 知识库选择 + 消息列表（Markdown 渲染）+ 输入框
 // - SSE 流式接收（打字机效果 + 阶段状态），见 @/api/sse
 // - 引用卡片：文档名 / 页码 / 章节 / 片段预览，点击展开
+// - 会话：后端 meta 事件回传 conversation_id，本地按用户持久化；切页/刷新后自动恢复历史
+// - 服务端以会话自身的 kb_id 为准，故切换知识库 = 开新会话（原对话已存入历史会话）
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { marked } from 'marked'
-import { kbApi } from '@/api'
+import { conversationApi, kbApi } from '@/api'
 import { streamChat } from '@/api/sse'
+import { useAuthStore } from '@/stores/auth'
 
 marked.setOptions({ breaks: true, gfm: true })
 
@@ -23,10 +27,23 @@ const input = ref('')
 const messages = ref([])
 const streaming = ref(false)
 const scrollRef = ref(null)
+const auth = useAuthStore()
+const conversationId = ref(null) // null 表示下一条提问由服务端新建会话
 let abortCtrl = null
 let uidSeq = 0
 
 const canSend = computed(() => !!input.value.trim() && !streaming.value)
+
+const convKey = () => `kqa_conv_${auth.user?.id ?? 'anon'}`
+
+function saveConvId() {
+  try {
+    if (conversationId.value) localStorage.setItem(convKey(), String(conversationId.value))
+    else localStorage.removeItem(convKey())
+  } catch {
+    /* 隐私模式等 localStorage 不可用场景：降级为不持久化，不影响本次问答 */
+  }
+}
 
 async function loadKbs() {
   try {
@@ -34,6 +51,49 @@ async function loadKbs() {
   } catch {
     kbs.value = []
   }
+}
+
+// 恢复上次会话：解决“切页/刷新后刚才的问题没了”
+async function restoreConversation() {
+  let id = null
+  try {
+    id = Number(localStorage.getItem(convKey())) || null
+  } catch {
+    return
+  }
+  if (!id) return
+  let d
+  try {
+    d = await conversationApi.detail(id)
+  } catch {
+    // 会话已被删除 / 无权访问：清掉本地 id，下次提问自动新建
+    conversationId.value = null
+    saveConvId()
+    return
+  }
+  // 会话所属库已不存在时不沿用该会话（下拉框无法与其一致），直接开新会话
+  if (d.kb_id && !kbs.value.some((k) => k.id === d.kb_id)) {
+    conversationId.value = null
+    saveConvId()
+    return
+  }
+  conversationId.value = d.id
+  if (d.kb_id) selectedKb.value = d.kb_id
+  messages.value = (d.messages || []).map((m) =>
+    reactive({
+      uid: ++uidSeq,
+      role: m.role,
+      content: m.content,
+      citations: m.citations || [],
+      status: '',
+      meta: m.latency_ms ? { llm_ms: m.latency_ms } : null,
+      error: false,
+      refused: false,
+      aborted: false,
+      streaming: false,
+    }),
+  )
+  scrollToBottom()
 }
 
 function md(text) {
@@ -92,8 +152,19 @@ function send() {
   }
 
   streamChat(
-    { query, kb_id: selectedKb.value === ALL_KB ? null : selectedKb.value },
     {
+      query,
+      kb_id: selectedKb.value === ALL_KB ? null : selectedKb.value,
+      conversation_id: conversationId.value,
+    },
+    {
+      onMeta(m) {
+        // 服务端建会话/沿用会话后回传 id：持久化以支持续问与切页恢复
+        if (m && m.conversation_id) {
+          conversationId.value = m.conversation_id
+          saveConvId()
+        }
+      },
       onStatus(s) {
         if (s.stage === 'retrieving') msg.status = s.message || '正在检索知识库…'
         else if (s.stage === 'generating') msg.status = s.message || '正在生成答案…'
@@ -145,12 +216,29 @@ function stop() {
   }
 }
 
-function clearChat() {
+// 开新会话：仅清本地状态，不删服务端历史（旧对话仍可在「历史会话」查看）
+function newSession(tip) {
   if (streaming.value) stop()
   messages.value = []
+  conversationId.value = null
+  saveConvId()
+  if (tip) ElMessage.info(tip)
 }
 
-onMounted(loadKbs)
+// 原「清空对话」：语义改为新会话（历史不会被抹掉）
+function clearChat() {
+  newSession('已开启新会话，上一段对话仍保存在历史会话中')
+}
+
+// 切换知识库：服务端以会话的 kb_id 为准，故需另起会话
+function onKbChange() {
+  newSession('切换知识库将开启新会话，原对话已保存在历史会话中')
+}
+
+onMounted(async () => {
+  await loadKbs()
+  await restoreConversation()
+})
 </script>
 
 <template>
@@ -159,15 +247,12 @@ onMounted(loadKbs)
       <div class="tb-left">
         <el-icon><Collection /></el-icon>
         <span class="tb-label">知识库</span>
-        <el-select v-model="selectedKb" placeholder="全部知识库" style="width: 220px" :disabled="streaming">
+        <el-select v-model="selectedKb" placeholder="全部知识库" style="width: 220px" :disabled="streaming" @change="onKbChange">
           <el-option :value="ALL_KB" label="全部知识库（不限定）" />
           <el-option v-for="k in kbs" :key="k.id" :value="k.id" :label="`${k.name}（${k.document_count} 文档）`" />
         </el-select>
       </div>
-      <el-button text :disabled="!messages.length || streaming" @click="clearChat">
-        <el-icon><Delete /></el-icon>
-        清空对话
-      </el-button>
+      <el-button text :disabled="!messages.length || streaming" @click="clearChat">新会话</el-button>
     </div>
 
     <div ref="scrollRef" class="qa-body">
@@ -175,7 +260,6 @@ onMounted(loadKbs)
       <div v-if="!messages.length" class="qa-empty">
         <el-icon :size="46" class="empty-icon"><ChatDotRound /></el-icon>
         <h2>人工智能工程技术知识问答</h2>
-        <p class="empty-tip">基于混合检索与重排序，答案附带来源引用；范围外问题将自动拒答。</p>
         <div class="examples">
           <el-card v-for="(q, i) in EXAMPLES" :key="i" class="example" shadow="hover" @click="fillExample(q)">
             {{ q }}
@@ -307,7 +391,7 @@ onMounted(loadKbs)
   flex-direction: column;
   gap: 10px;
   align-items: center;
-  margin-top: 24px;
+  margin-top: 40px;
 }
 .example {
   cursor: pointer;

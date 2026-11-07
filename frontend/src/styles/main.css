@@ -35,9 +35,3 @@ a {
   font-weight: 600;
   margin: 0 0 16px;
 }
-
-.empty-tip {
-  color: var(--el-text-color-secondary);
-  text-align: center;
-  padding: 40px 0;
-}
