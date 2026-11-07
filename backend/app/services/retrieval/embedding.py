@@ -10,6 +10,8 @@
 - 懒加载并复用 OpenAI 客户端；未配置有效 API Key 时抛出清晰异常
 - 输入长度防护：模型单条上限 512 token 且**超限直接返回 400（不会自动截断）**，
   故发送前按保守估算裁切到 MAX_INPUT_TOKENS 以内，避免个别超长 chunk 打断整库建库
+- 估算盲区兜底：裁切后仍被 400 拒收的单条输入，用二分探测找出「API 实际能吃下的
+  最长前缀」再编码，而不是整条丢向量（符号密集的 OCR 残留就是这类样本）
 """
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ import logging
 import time
 from typing import Sequence
 
-from openai import OpenAI
+from openai import BadRequestError, OpenAI
 
 from app.core.config import settings
 from app.utils.tokens import estimate_tokens
@@ -67,6 +69,13 @@ class EmbeddingError(RuntimeError):
     """Embedding 调用或结果校验失败。"""
 
 
+class EmbeddingInputRejected(EmbeddingError):
+    """API 以 400 拒收输入（实测成因只有一个：超出模型 token 上限）。
+
+    单独分型是为了只对这类输入做二分探测；网络 / 鉴权类失败重试前缀没有意义。
+    """
+
+
 class EmbeddingService:
     """硅基流动 Embedding 封装。
 
@@ -108,6 +117,8 @@ class EmbeddingService:
         """对单批（<= max_batch）文本调用 API，返回按输入顺序排列的向量。"""
         try:
             resp = self.client.embeddings.create(model=self.model, input=list(texts))
+        except BadRequestError as exc:
+            raise EmbeddingInputRejected(f"硅基流动 embedding 拒收输入(400)：{exc}") from exc
         except Exception as exc:  # noqa: BLE001
             raise EmbeddingError(f"硅基流动 embedding 调用失败：{exc}") from exc
 
@@ -125,6 +136,38 @@ class EmbeddingService:
                     f"向量维度异常：期望 {self.dim} 维，实际 {len(vec)} 维"
                 )
         return vectors
+
+    def _encode_with_probe(
+        self, text: str, err: EmbeddingInputRejected, *, max_probes: int = 10
+    ) -> list[float]:
+        """二分探测「API 实际能吃下的最长前缀」并编码它。
+
+        估算口径与模型 BPE 之间总有盲区（符号密集的 OCR 残留就是典型），
+        与其整条丢向量（该 chunk 永久失去语义召回，只能靠 BM25 兜底），
+        不如把 API 自身当尺子：宁可少覆盖尾部，也保留主题内容的向量。
+        探测次数以 max_probes 封顶；连最短前缀也编不出时抛原始异常（维持原有跳过行为）。
+        """
+        lo, hi = 1, len(text)
+        best_len, best_vec = 0, None
+        last: EmbeddingInputRejected = err
+        probes = 0
+        while lo <= hi and probes < max_probes:
+            mid = (lo + hi) // 2
+            probes += 1
+            try:
+                vec = self._embed_batch([text[:mid]])[0]
+            except EmbeddingInputRejected as exc:
+                hi = mid - 1
+                last = exc
+                continue
+            best_len, best_vec = mid, vec
+            lo = mid + 1
+        if best_vec is None:
+            raise last
+        logger.warning(
+            "embedding 被拒后取可编码前缀 %d/%d 字符（探测 %d 次）", best_len, len(text), probes
+        )
+        return best_vec
 
     def encode(self, texts: Sequence[str]) -> list[list[float]]:
         """将文本列表编码为向量列表，自动按 max_batch 分批。
@@ -148,7 +191,13 @@ class EmbeddingService:
             batch = cleaned[i : i + self.max_batch]
             batch_no = i // self.max_batch + 1
             t0 = time.perf_counter()
-            vecs = self._embed_batch(batch)
+            try:
+                vecs = self._embed_batch(batch)
+            except EmbeddingInputRejected as exc:
+                # 批内无法定位是哪条越线，只在单条时做前缀探测；多条交给调用方逐条降级
+                if len(batch) != 1:
+                    raise
+                vecs = [self._encode_with_probe(batch[0], exc)]
             cost_ms = (time.perf_counter() - t0) * 1000
             logger.debug(
                 "embedding batch %d/%d size=%d 耗时=%.1fms",

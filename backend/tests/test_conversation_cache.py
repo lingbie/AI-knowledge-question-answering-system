@@ -6,8 +6,9 @@
 3. 问答落库编排（需 MySQL + Redis，mock generate_answer 免重型 infra）：ask 落库 user/assistant 消息 +
    citations_json + 会话标题更新 + 缓存写入 + 二次命中短路（不再调用生成）+ 拒答空引用缓存
 4. 会话 API CRUD（需 MySQL）：创建/列表/详情/删除 + 知识库不存在 404 + 401 未认证 + 403 越权
-5. 全链路 e2e（需 MySQL+Qdrant+Redis+Key）：真实 ask 两次 -> 首次生成并写 retrieval_logs + Redis、
-   二次命中缓存不再生成；经 GET detail / citations API 验证落库与引用
+5. 全链路 e2e（需 MySQL+Qdrant+Redis+Key）：真实检索 ask 两次 -> 首次写 retrieval_logs + Redis、
+   二次命中缓存不再生成；经 GET detail / citations API 验证落库与引用。生成环节用假 LLM
+   固定输出，避免大模型措辞波动把编排正确的链路误判为失败（语义正确性由 test_refusal_sse 负责）
 
 运行：.\\venv\\Scripts\\python.exe -m pytest tests/test_conversation_cache.py -v -s
 """
@@ -27,6 +28,7 @@ from app.main import app
 from app.models import Conversation, KnowledgeBase, Message, RetrievalLog, User
 from app.services.chat import chat_service
 from app.services.ingestion.storage import remove_kb_dir
+from app.services.llm.siliconflow_service import LLMResponse
 from app.services.rag import qa_cache
 from app.services.rag.rag_service import AnswerResult
 from app.services.retrieval import index_status
@@ -49,6 +51,23 @@ def _fake_ans(chunks, doc_names, answer="Self-Attention 通过 QKV 计算注意�
         answer=answer, chunks=chunks, doc_names=doc_names, refused=False,
         top_score=0.95, degraded=False, retrieval_ms=12.0, llm_ms=34.0, total_tokens=55,
     )
+
+
+class _CannedLLM:
+    """固定输出的假 LLM：只替换生成环节，检索仍然真实。
+
+    本用例的主张是“ask 的落库 / 检索日志 / 缓存编排”，而大模型偶发把正确答案说成
+    “资料中并未给出……”会命中第二层软拒答，把编排正确的链路判成失败（全量跑偶红的根源）。
+    真实生成的语义正确性由 test_refusal_sse.py 的拒答 e2e 负责，不在此处重复承担。
+    """
+
+    content = "Self-Attention 的计算过程：对 Q 与 K 做点积、除以 sqrt(d) 缩放，经 Softmax 归一化后对 Value 加权求和。"
+
+    def chat(self, messages):
+        return LLMResponse(
+            content=self.content, model="canned", prompt_tokens=800,
+            completion_tokens=40, total_tokens=840, latency_ms=120.0, finish_reason="stop",
+        )
 
 
 # ---------------- infra 探测 ----------------
@@ -102,12 +121,20 @@ def auth_header() -> dict:
 
 @pytest.fixture()
 def clean_qa():
-    """用例后清空 qa:* 缓存键，保证零污染。"""
+    """只删除本用例期间**新增**的 qa:* 键。
+
+    不做全局 delete qa:*：那会把并行运行的开发服务的合法缓存一起抹掉，
+    而且用例之间的隔离本应来自「只读只写自己的空域」，不能靠碰巧有人帮我洗了库。
+    """
+    try:
+        before = set(redis_client.keys("qa:*"))
+    except Exception:  # noqa: BLE001
+        before = set()
     yield
     try:
-        keys = redis_client.keys("qa:*")
-        if keys:
-            redis_client.delete(*keys)
+        new = [k for k in redis_client.keys("qa:*") if k not in before]
+        if new:
+            redis_client.delete(*new)
     except Exception:  # noqa: BLE001
         pass
 
@@ -373,11 +400,20 @@ def test_collection(monkeypatch):
 
 @pytest.fixture()
 def clean_redis_index():
+    """只删除本用例期间新增的 index:* 键。
+
+    index:* 存的是入库进度，全局清除会把用户此时正在上传的真实教材进度一并抹掉，
+    前端轮询会因此看不到状态。
+    """
+    try:
+        before = set(redis_client.keys("index:*"))
+    except Exception:  # noqa: BLE001
+        before = set()
     yield
     try:
-        keys = redis_client.keys("index:*")
-        if keys:
-            redis_client.delete(*keys)
+        new = [k for k in redis_client.keys("index:*") if k not in before]
+        if new:
+            redis_client.delete(*new)
     except Exception:  # noqa: BLE001
         pass
 
@@ -396,8 +432,24 @@ def _build_kb(auth_header, collection):
     return kb_id, retriever
 
 
+def _clear_kb_cache(kb_id: int) -> None:
+    """删除本用例知识库的 QA 缓存键。
+
+    缓存 Key 含 kb_id，而 kb_id 来自自增、本用例独占，因此只需清扫
+    qa:{kb_id}:* 这一个命名空间。不包办全局 qa:*：全局扫描/删除会把其他用例与
+    并行运行的开发服务拉进来，使用例之间靠运气管隔（TTL 1 小时，残留可跨运行存活）。
+    """
+    try:
+        keys = redis_client.keys(f"qa:{kb_id}:*")
+        if keys:
+            redis_client.delete(*keys)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _cleanup_kb(kb_id):
     clear_bm25_index(kb_id)
+    _clear_kb_cache(kb_id)
     db = SessionLocal()
     try:
         kb = db.get(KnowledgeBase, kb_id)
@@ -412,29 +464,47 @@ def _cleanup_kb(kb_id):
 
 @requires_infra
 def test_ask_end_to_end_persist_log_and_cache(auth_header, test_collection, clean_qa, clean_redis_index):
-    """全链路 ask 两次：首次真实生成并落库 user/assistant + retrieval_logs + 引用 + Redis；
-    二次命中缓存不再生成、不新增日志。"""
+    """全链路 ask 两次：首次真实检索（Embedding + Qdrant + BM25 + RRF + Rerank）并落库
+    user/assistant + retrieval_logs + 引用 + Redis；二次命中缓存不再生成、不新增日志。
+
+    只把生成环节换成假 LLM（见 _CannedLLM），检索与落库均为真实链路。
+    """
     kb_id, retriever = _build_kb(auth_header, test_collection)
+    llm = _CannedLLM()
     db = SessionLocal()
     try:
         admin = db.query(User).filter(User.username == "admin").first()
         conv = chat_service.create_conversation(db, admin.id, kb_id)
         query = "Self-Attention 自注意力机制如何计算注意力权重"
+        version = db.get(KnowledgeBase, kb_id).version
+        cache_key = qa_cache._key(kb_id, version, query)
+        # 新库 id 从自增而来、本用例独占，但仍先精确删除一次将读到的 Key：
+        # “首次未命中”是本用例的前提，不能依赖别人没写过缓存（TTL 1 小时内可跨运行存活）
+        redis_client.delete(cache_key)
 
-        r1 = chat_service.ask(db, conv, query, dense_retriever=retriever)
-        assert r1["cache_hit"] is False and r1["refused"] is False
-        assert r1["citations"], "引用列表为空"
+        r1 = chat_service.ask(db, conv, query, dense_retriever=retriever, llm=llm)
+        assert r1["cache_hit"] is False, (
+            f"kb_id={kb_id} 为本次新建，不应命中缓存；命中说明 Key 被复用或有残留"
+        )
+        assert r1["refused"] is False, (
+            f"真实检索不应硬拒答：top_score={r1['top_score']} degraded={r1['degraded']} "
+            f"answer={r1['answer'][:40]!r}"
+        )
+        assert r1["citations"], (
+            f"引用列表为空：top_score={r1['top_score']} degraded={r1['degraded']}"
+        )
         assert any(c["document_name"] == "ai_course.txt" for c in r1["citations"])
 
         a1 = db.get(Message, r1["assistant_message_id"])
         assert a1.citations_json and len(a1.citations_json) == len(r1["citations"])
+        assert a1.content == llm.content, "假 LLM 的答案应完整落库"
         # 检索日志已按 assistant message_id 落库
         logs1 = db.query(RetrievalLog).filter(RetrievalLog.message_id == a1.id).count()
         assert logs1 == 1, f"应恰有 1 条检索日志，实际 {logs1}"
 
         # 二次提问：命中缓存，短路不再生成 -> 不新增检索日志
-        r2 = chat_service.ask(db, conv, query, dense_retriever=retriever)
-        assert r2["cache_hit"] is True
+        r2 = chat_service.ask(db, conv, query, dense_retriever=retriever, llm=llm)
+        assert r2["cache_hit"] is True, f"同 kb 同版本同问题应命中缓存；Redis Key={cache_key!r}"
         assert r2["citations"] == r1["citations"]
         a2 = db.get(Message, r2["assistant_message_id"])
         assert db.query(RetrievalLog).filter(RetrievalLog.message_id == a2.id).count() == 0

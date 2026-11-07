@@ -106,12 +106,20 @@ def test_collection(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _clean_redis_index_keys():
-    """测试后清理 Redis 中的索引状态孤儿 key（index:*），避免残留。"""
+    """只删除本用例期间新增的 index:* key，避免残留。
+
+    本夹具是 autouse，若改成全局 delete index:*，就会把用户此时正在入库的真实
+    教材进度一并抹掉（前端轮询看不到状态）；隔离靠「只回收自己新增的」而不是洗库。
+    """
+    try:
+        before = set(redis_client.keys("index:*"))
+    except Exception:  # noqa: BLE001
+        before = set()
     yield
     try:
-        keys = redis_client.keys("index:*")
-        if keys:
-            redis_client.delete(*keys)
+        new = [k for k in redis_client.keys("index:*") if k not in before]
+        if new:
+            redis_client.delete(*new)
     except Exception:  # noqa: BLE001
         pass
 

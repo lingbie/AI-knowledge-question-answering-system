@@ -124,11 +124,18 @@ def test_collection(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _clean_redis_index_keys():
+    """只删除本用例期间新增的 index:* key（autouse 夹具不得全局洗库，否则会抹掉
+    并行开发的入库进度与其他用例的状态）。
+    """
+    try:
+        before = set(redis_client.keys("index:*"))
+    except Exception:  # noqa: BLE001
+        before = set()
     yield
     try:
-        keys = redis_client.keys("index:*")
-        if keys:
-            redis_client.delete(*keys)
+        new = [k for k in redis_client.keys("index:*") if k not in before]
+        if new:
+            redis_client.delete(*new)
     except Exception:  # noqa: BLE001
         pass
 

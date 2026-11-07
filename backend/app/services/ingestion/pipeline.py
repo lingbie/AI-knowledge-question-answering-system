@@ -6,7 +6,8 @@
 
 BM25 为知识库级索引（IDF 依赖全库语料），故文档级入库后按 kb_id 整库重建。
 同时提供 reindex_kb_task：知识库级重建索引（重建 BM25 -> 删旧向量 -> 重新编码写入）。
-两类任务都会把进度写入 Redis（index_status），并在成功后递增 kb.version 使 QA 缓存失效。
+两类任务都会把进度写入 Redis（index_status），并在成功后递增 kb.version 使 QA 缓存失效，
+同时走 versioning.bump_version 留下一条版本流水（谁、因何、从 vN 到 vN+1）。
 
 阶段顺序：先 BM25 后向量。BM25 仅依赖本地 jieba、几乎不会失败，若把它放在向量之后，
 一旦 Embedding/Qdrant 异常就会连带 BM25 也没建，两路召回同时为空会触发硬拒答、导致全量误拒。
@@ -21,19 +22,12 @@ from app.services.ingestion.chunker import run_chunking
 from app.services.retrieval import index_status
 from app.services.retrieval.bm25_retriever import build_bm25_index
 from app.services.retrieval.index_builder import index_document_chunks, index_kb
+from app.services.ingestion.versioning import bump_version
 
 logger = logging.getLogger(__name__)
 
 
-def _bump_kb_version(db, kb_id: int) -> None:
-    """递增知识库版本号，使既有 QA 缓存失效（QA 缓存 key 含 kb.version）。"""
-    kb = db.get(KnowledgeBase, kb_id)
-    if kb is not None:
-        kb.version = (kb.version or 1) + 1
-        db.commit()
-
-
-def process_document(document_id: int) -> None:
+def process_document(document_id: int, operator_id: int | None = None) -> None:
     """后台任务入口：对指定文档执行 解析->清洗->切分->入库->向量建库 全流程。
 
     - 自建 SessionLocal（不复用请求会话）
@@ -42,6 +36,8 @@ def process_document(document_id: int) -> None:
     - BM25 与向量两阶段各自独立容错：向量失败不影响已建好的关键词索引
     - 建库失败不影响已入库的 chunks（文档仍为 completed），仅在 Redis 标记 failed
     - 任何异常都被吞掉并记录，避免 BackgroundTasks 抛出未捕获异常
+
+    operator_id 由上传接口传入（后台任务无请求上下文），用于版本流水的操作者归属。
     """
     db = SessionLocal()
     try:
@@ -54,6 +50,8 @@ def process_document(document_id: int) -> None:
         logger.info("文档切分完成 document_id=%s，chunk 数=%d", document_id, len(chunks))
 
         db.refresh(doc)
+        kb_id = doc.kb_id
+        filename = doc.filename
         if doc.status != "completed":
             # 切分阶段已置 failed，这里仅登记索引状态
             index_status.set_doc_status(
@@ -67,7 +65,14 @@ def process_document(document_id: int) -> None:
         try:
             # BM25 为知识库级索引（IDF 依赖全库语料），新增文档后按 kb_id 整库重建
             bm25_n = build_bm25_index(db, doc.kb_id)
-            _bump_kb_version(db, doc.kb_id)
+            bump_version(
+                db,
+                kb_id,
+                action="document_add",
+                detail=f"新增文档「{filename}」：切片 {len(chunks)} 条，BM25 索引 {bm25_n} 条",
+                operator_id=operator_id,
+                document_id=document_id,
+            )
         except Exception:  # noqa: BLE001
             logger.exception("BM25 索引重建失败 kb_id=%s", doc.kb_id)
 
@@ -95,10 +100,10 @@ def process_document(document_id: int) -> None:
         db.close()
 
 
-def reindex_kb_task(kb_id: int) -> None:
+def reindex_kb_task(kb_id: int, operator_id: int | None = None) -> None:
     """后台任务：重建整个知识库的索引（先 BM25，再删旧向量重新编码写入）。
 
-    由 POST /api/kb/{kb_id}/reindex 触发；进度写入 Redis，成功后递增 kb.version。
+    由 POST /api/kb/{kb_id}/reindex 触发；进度写入 Redis，成功后递增 kb.version 并记版本流水。
     BM25 与向量阶段独立容错：向量异常时仍保留已重建的关键词索引。
     """
     db = SessionLocal()
@@ -115,7 +120,13 @@ def reindex_kb_task(kb_id: int) -> None:
         bm25_n = 0
         try:
             bm25_n = build_bm25_index(db, kb_id)  # 先同步重建 BM25 稀疏索引
-            _bump_kb_version(db, kb_id)
+            bump_version(
+                db,
+                kb_id,
+                action="reindex",
+                detail=f"重建索引：文档 {doc_count} 个，BM25 索引 {bm25_n} 条",
+                operator_id=operator_id,
+            )
         except Exception:  # noqa: BLE001
             logger.exception("BM25 索引重建失败 kb_id=%s", kb_id)
 

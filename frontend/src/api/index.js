@@ -19,6 +19,8 @@ export const kbApi = {
   documents: (kbId) => request.get(`/api/kb/${kbId}/documents`),
   reindex: (kbId) => request.post(`/api/kb/${kbId}/reindex`),
   reindexStatus: (kbId) => request.get(`/api/kb/${kbId}/reindex/status`),
+  // 版本流水：谁在何时因何把库从 vN 推到 vN+1（倒序，默认 50 条）
+  versions: (kbId, limit = 50) => request.get(`/api/kb/${kbId}/versions`, { params: { limit } }),
 }
 
 // ========== 文档相关（Day 32 知识库管理页） ==========

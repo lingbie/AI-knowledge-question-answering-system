@@ -8,7 +8,7 @@ from app.schemas.message import CitationOut
 
 class ConversationCreate(BaseModel):
     """创建会话请求体"""
-    kb_id: int = Field(..., description="所属知识库 id")
+    kb_id: int | None = Field(default=None, description="所属知识库 id；为空则为不限定库的全库会话")
     title: str = Field(default="", max_length=200, description="会话标题，留空则取首个提问")
 
 
@@ -18,7 +18,7 @@ class ConversationOut(BaseModel):
 
     id: int
     user_id: int
-    kb_id: int
+    kb_id: int | None
     title: str
     created_at: datetime
     message_count: int = 0

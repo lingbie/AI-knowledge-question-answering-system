@@ -8,14 +8,15 @@ from app.core.database import Base
 
 
 class Conversation(Base):
-    """会话表：一个用户在某个知识库下的一轮对话容器"""
+    """会话表：一个用户在某个知识库下的一轮对话容器（kb_id 为空表示不限定库的全库会话）"""
 
     __tablename__ = "conversations"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
-    kb_id: Mapped[int] = mapped_column(
-        ForeignKey("knowledge_bases.id", ondelete="CASCADE"), index=True, nullable=False
+    kb_id: Mapped[int | None] = mapped_column(
+        ForeignKey("knowledge_bases.id", ondelete="CASCADE"), index=True, nullable=True,
+        comment="所属知识库；NULL 表示「全部知识库」不限定",
     )
     title: Mapped[str] = mapped_column(String(200), default="新会话", comment="会话标题，默认取首个提问")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)

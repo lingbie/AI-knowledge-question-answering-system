@@ -13,7 +13,9 @@
   done(refused=True, reason)，短路不调 LLM。
 - 软拒答：正常流式后，对拼接出的完整答案做拒答标志检测，done 事件回填 refused。
 
-消息/会话落库与 QA 缓存在 Day 30 补充；本模块为无状态流式生成。
+持久化（缺陷修复）：本模块仍只负责生成事件；会话/消息落库与 QA 缓存由上层编排
+chat_service.ask_stream() 完成。传入 message_id 时，本模块会把本次检索写入 retrieval_logs
+（与 Day 30 generate_answer 同语义：日志失败不阻断问答）。
 llm / dense_retriever / reranker / db 均可注入（测试用 mock 与独立 collection）。
 """
 from __future__ import annotations
@@ -35,6 +37,7 @@ from app.services.rag.rag_service import (
 from app.services.rag.refusal import REFUSAL_TEXT, is_refusal_answer, should_hard_refuse
 from app.services.rerank.reranker_service import RerankerService
 from app.services.retrieval.dense_retriever import DenseRetriever
+from app.services.retrieval.retrieval_logger import log_retrieval
 from app.services.retrieval.retrieval_pipeline import retrieve
 
 logger = logging.getLogger(__name__)
@@ -56,8 +59,12 @@ def answer_stream(
     dense_retriever: DenseRetriever | None = None,
     reranker: RerankerService | None = None,
     top_n: int | None = None,
+    message_id: int | None = None,
 ) -> Iterator[dict]:
-    """RAG 流式答案生成：yield {"event", "data"} 序列（status/token/citations/done）。"""
+    """RAG 流式答案生成：yield {"event", "data"} 序列（status/token/citations/done）。
+
+    message_id 非空且 db 非空时，将本次检索各阶段结果落 retrieval_logs（关联该 assistant 消息）。
+    """
     query = (query or "").strip()
     if not query:
         yield _ev("token", REFUSAL_TEXT)
@@ -71,6 +78,12 @@ def answer_stream(
         query, kb_id, dense_retriever=dense_retriever, reranker=reranker, top_n=top_n
     )
     chunks = retrieval.chunks
+    # 检索日志（与 generate_answer 同序：拒答判定之前记录，拒答的检索过程同样可分析）
+    if message_id is not None and db is not None:
+        try:
+            log_retrieval(db, message_id=message_id, query=query, result=retrieval)
+        except Exception:  # noqa: BLE001 - 日志失败不阻断问答
+            logger.warning("SSE 检索日志写入失败 message_id=%s", message_id, exc_info=True)
     yield _ev("status", {
         "stage": "retrieved",
         "evidence_count": len(chunks),

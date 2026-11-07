@@ -267,11 +267,19 @@ def test_collection(monkeypatch):
 
 @pytest.fixture()
 def clean_redis():
+    """只删除本用例期间新增的 index:* key。
+
+    全局 delete 会把并行运行的开发服务、或用户此时正在入库的真实教材进度一并抹掉。
+    """
+    try:
+        before = set(redis_client.keys("index:*"))
+    except Exception:  # noqa: BLE001
+        before = set()
     yield
     try:
-        keys = redis_client.keys("index:*")
-        if keys:
-            redis_client.delete(*keys)
+        new = [k for k in redis_client.keys("index:*") if k not in before]
+        if new:
+            redis_client.delete(*new)
     except Exception:  # noqa: BLE001
         pass
 

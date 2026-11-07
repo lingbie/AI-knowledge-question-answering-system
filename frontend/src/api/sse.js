@@ -4,11 +4,12 @@
 // GET 且无法自定义请求头，故改用 fetch + ReadableStream 手动解析 SSE 帧。
 //
 // 帧格式（sse-starlette）：每帧以空行分隔，含 `event:` 与 `data:` 两类字段，data 为 JSON。
-// 事件类型（见 stream_service.answer_stream）：
+// 事件类型（见 chat_service.ask_stream 与 stream_service.answer_stream）：
+//   meta      -> {conversation_id, message_id, user_message_id, kb_id}（会话标识，用于续问与恢复历史）
 //   status    -> {stage, message?, evidence_count?, degraded?, top_score?, retrieval_ms?}
 //   token     -> <string>（答案增量，打字机拼接）
 //   citations -> <Array>（引用卡片数据）
-//   done      -> {refused, answer_chars, evidence_count, citations_count, ...}
+//   done      -> {refused, answer_chars, evidence_count, citations_count, cache_hit?, ...}
 import { TOKEN_KEY } from './request'
 
 const BASE = import.meta.env.VITE_API_BASE_URL || '/'
@@ -42,13 +43,14 @@ function parseFrame(frame) {
 
 /**
  * 发起流式问答并按事件回调。
- * @param {{query: string, kb_id: number|null}} payload 请求体
- * @param {{onStatus?:Function,onToken?:Function,onCitations?:Function,onDone?:Function,onError?:Function}} handlers
+ * @param {{query: string, kb_id: number|null, conversation_id: number|null}} payload 请求体
+ * @param {{onMeta?:Function,onStatus?:Function,onToken?:Function,onCitations?:Function,onDone?:Function,onError?:Function}} handlers
  * @param {AbortSignal} [signal] 中止信号（点击“停止”时触发）
  * @returns {Promise<void>} 流结束（正常或服务结束）时 resolve；网络/HTTP 错误经 onError 上报
  */
 export async function streamChat(payload, handlers, signal) {
   const {
+    onMeta = () => {},
     onStatus = () => {},
     onToken = () => {},
     onCitations = () => {},
@@ -65,7 +67,11 @@ export async function streamChat(payload, handlers, signal) {
     resp = await fetch(streamUrl(), {
       method: 'POST',
       headers,
-      body: JSON.stringify({ query: payload.query, kb_id: payload.kb_id ?? null }),
+      body: JSON.stringify({
+        query: payload.query,
+        kb_id: payload.kb_id ?? null,
+        conversation_id: payload.conversation_id ?? null,
+      }),
       signal,
     })
   } catch (err) {
@@ -93,7 +99,8 @@ export async function streamChat(payload, handlers, signal) {
   const dispatch = (frame) => {
     if (!frame.trim()) return
     const { event, value } = parseFrame(frame)
-    if (event === 'status') onStatus(value)
+    if (event === 'meta') onMeta(value && typeof value === 'object' ? value : {})
+    else if (event === 'status') onStatus(value)
     else if (event === 'token') onToken(typeof value === 'string' ? value : String(value))
     else if (event === 'citations') onCitations(Array.isArray(value) ? value : [])
     else if (event === 'done') onDone(value && typeof value === 'object' ? value : {})

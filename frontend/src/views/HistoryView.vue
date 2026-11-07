@@ -22,6 +22,7 @@ const input = ref('')
 const scrollRef = ref(null)
 
 const createDialog = reactive({ visible: false, kb_id: null, title: '' })
+const ALL_KB = '__all__' // “全部知识库”哨兵值（避免 el-option value=null 的 prop 类型告警）
 
 const canAsk = computed(() => !!currentId.value && !!input.value.trim() && !asking.value)
 
@@ -45,6 +46,7 @@ function fmtTime(s) {
 }
 
 function kbName(id) {
+  if (id == null) return '全部知识库' // 全库会话（kb_id 为 NULL）
   const k = kbs.value.find((x) => x.id === id)
   return k ? k.name : `知识库#${id}`
 }
@@ -117,18 +119,15 @@ function scrollToBottom() {
 }
 
 function openCreate() {
-  createDialog.kb_id = kbs.value.length ? kbs.value[0].id : null
+  createDialog.kb_id = ALL_KB
   createDialog.title = ''
   createDialog.visible = true
 }
 
 async function doCreate() {
-  if (!createDialog.kb_id) {
-    ElMessage.warning('请先创建并选择一个知识库')
-    return
-  }
   try {
-    const conv = await conversationApi.create({ kb_id: createDialog.kb_id, title: createDialog.title })
+    const kb_id = createDialog.kb_id === ALL_KB ? null : createDialog.kb_id
+    const conv = await conversationApi.create({ kb_id, title: createDialog.title })
     createDialog.visible = false
     await loadConversations()
     currentId.value = null
@@ -422,6 +421,7 @@ onMounted(async () => {
       <el-form label-position="top">
         <el-form-item label="知识库">
           <el-select v-model="createDialog.kb_id" placeholder="选择知识库" style="width: 100%">
+            <el-option :value="ALL_KB" label="全部知识库（不限定）" />
             <el-option
               v-for="k in kbs"
               :key="k.id"
