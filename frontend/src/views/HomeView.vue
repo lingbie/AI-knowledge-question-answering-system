@@ -175,7 +175,6 @@ onMounted(loadKbs)
       <div v-if="!messages.length" class="qa-empty">
         <el-icon :size="46" class="empty-icon"><ChatDotRound /></el-icon>
         <h2>人工智能工程技术知识问答</h2>
-        <p class="empty-tip">基于混合检索与重排序，答案附带来源引用；范围外问题将自动拒答。</p>
         <div class="examples">
           <el-card v-for="(q, i) in EXAMPLES" :key="i" class="example" shadow="hover" @click="fillExample(q)">
             {{ q }}
@@ -307,7 +306,7 @@ onMounted(loadKbs)
   flex-direction: column;
   gap: 10px;
   align-items: center;
-  margin-top: 24px;
+  margin-top: 40px;
 }
 .example {
   cursor: pointer;

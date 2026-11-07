@@ -1,6 +1,6 @@
 <script setup>
 // 知识库管理页（Day 32）
-// - 知识库列表 / 创建
+// - 知识库列表 / 创建 / 删除（列表项悬停删除键，误建库可直接清理）
 // - 文档拖拽上传（进度条，经 axios 自定义 http-request 复用 JWT 拦截器）
 // - 文档列表 / 删除
 // - 重建向量索引 + 状态展示
@@ -166,14 +166,48 @@ async function submitCreate() {
   }
 }
 
+// ---------- 删除知识库 ----------
+async function removeKb(k) {
+  // 删正在重建索引的库会让后台任务对着已不存在的 kb 跑完，先拦住
+  if (k.id === selectedKbId.value && reindexActive.value) {
+    ElMessage.warning('该知识库正在重建索引，请等待完成后再删除')
+    return
+  }
+  const scope = k.document_count
+    ? `将一并删除 ${k.document_count} 个文档及其切片、向量与关键词索引，以及该库下的历史会话。`
+    : '该库暂无文档。'
+  try {
+    await ElMessageBox.confirm(
+      `确认删除知识库「${k.name}」？${scope}此操作不可恢复。`,
+      '删除确认',
+      {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        confirmButtonClass: 'el-button--danger',
+      },
+    )
+  } catch {
+    return // 取消
+  }
+  try {
+    await kbApi.remove(k.id)
+    ElMessage.success('知识库已删除')
+    // 删的是当前选中库时，loadKbs 会自动切到列表首个；定时器由 selectKb 清理
+    await loadKbs()
+  } catch {
+    /* 拦截器已提示（不存在 404 等） */
+  }
+}
+
 // ---------- 上传 ----------
 function beforeUpload(file) {
   if (selectedKbId.value == null) {
     ElMessage.warning('请先选择或新建知识库')
     return false
   }
-  const ok = /\.(pdf|txt)$/i.test(file.name)
-  if (!ok) ElMessage.error('仅支持 PDF / TXT 文件')
+  const ok = /\.(pdf|txt|md)$/i.test(file.name)
+  if (!ok) ElMessage.error('仅支持 PDF / TXT / Markdown 文件')
   return ok
 }
 
@@ -260,7 +294,19 @@ onBeforeUnmount(clearTimers)
           :class="{ active: k.id === selectedKbId }"
           @click="selectKb(k.id)"
         >
-          <div class="kb-name">{{ k.name }}</div>
+          <div class="kb-row">
+            <div class="kb-name">{{ k.name }}</div>
+            <el-button
+              class="kb-del"
+              type="danger"
+              text
+              size="small"
+              title="删除知识库"
+              @click.stop="removeKb(k)"
+            >
+              <el-icon><Delete /></el-icon>
+            </el-button>
+          </div>
           <div class="kb-meta">
             <el-icon><Document /></el-icon>
             <span>{{ k.document_count }} 文档</span>
@@ -299,7 +345,7 @@ onBeforeUnmount(clearTimers)
           class="uploader"
           drag
           multiple
-          accept=".pdf,.txt"
+          accept=".pdf,.txt,.md"
           :show-file-list="false"
           :data="{}"
           :before-upload="beforeUpload"
@@ -308,7 +354,7 @@ onBeforeUnmount(clearTimers)
           <el-icon class="up-icon"><UploadFilled /></el-icon>
           <div class="up-text">将文件拖到此处，或 <em>点击上传</em></div>
           <template #tip>
-            <div class="up-tip">支持 PDF / TXT，上传后自动解析、清洗、切分并建立向量与 BM25 索引</div>
+            <div class="up-tip">支持 PDF / TXT / Markdown（扫描版教材的 OCR 产物），单个文件上限 50MB，上传后自动解析、清洗、切分并建立向量与 BM25 索引</div>
           </template>
         </el-upload>
 
@@ -408,11 +454,30 @@ onBeforeUnmount(clearTimers)
 .kb-item:hover {
   background: var(--el-fill-color-light);
 }
+.kb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+/* 删除键平时略弱化（仍可见），悬停列表项或按钮自身时变清晰 */
+.kb-del {
+  flex: none;
+  padding: 2px;
+  height: 20px;
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.kb-item:hover .kb-del,
+.kb-del:focus-visible {
+  opacity: 1;
+}
 .kb-item.active {
   background: var(--el-color-primary-light-9);
   border-left-color: var(--el-color-primary);
 }
 .kb-name {
+  flex: 1;
   font-size: 14px;
   font-weight: 500;
   margin-bottom: 4px;

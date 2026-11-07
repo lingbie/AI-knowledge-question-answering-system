@@ -3,9 +3,12 @@
 POST /api/kb                    ：创建知识库
 GET  /api/kb                    ：知识库列表（含文档数量）
 GET  /api/kb/{kb_id}            ：知识库详情
+DELETE /api/kb/{kb_id}          ：删除知识库（向量 + BM25 + 文档/切片 + 物理目录 + Redis 状态）
 POST /api/kb/{kb_id}/documents  ：上传文档（类型/大小校验、hash 去重、落盘）
 GET  /api/kb/{kb_id}/documents  ：文档列表（含处理状态，供前端知识库管理页轮询）
 """
+import logging
+
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -15,8 +18,12 @@ from app.core.dependencies import get_current_active_user
 from app.models import Document, KnowledgeBase, User
 from app.schemas.kb import DocumentOut, KBCreate, KBOut, ReindexStart, ReindexStatusOut
 from app.services.ingestion.pipeline import process_document, reindex_kb_task
-from app.services.ingestion.storage import remove_file, save_upload
+from app.services.ingestion.storage import remove_file, remove_kb_dir, save_upload
 from app.services.retrieval import index_status
+from app.services.retrieval.bm25_retriever import clear_bm25_index
+from app.services.retrieval.qdrant_service import QdrantService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/kb", tags=["kb"])
 
@@ -89,6 +96,60 @@ def get_kb(
     return _kb_to_out(kb, doc_count)
 
 
+@router.delete("/{kb_id}", summary="删除知识库")
+def delete_kb(
+    kb_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+) -> dict:
+    """删除知识库及其全部派生数据（不可恢复）。
+
+    顺序：先清 Qdrant 向量（库还在时可按 kb_id 定位，残留向量会被检索到）
+    -> ORM 级联删 documents/chunks（会话由 DB 层 FK ondelete=CASCADE 清理）
+    -> 删 BM25 pkl 与内存缓存 -> 删上传目录 data/raw/{kb_id} -> 清 Redis 索引状态。
+    外部资源清理失败不阻断删除，仅在响应中回报 vector_removed / bm25_removed / file_removed。
+    """
+    kb = _get_kb_or_404(db, kb_id)
+    name = kb.name
+
+    vector_removed = True
+    try:
+        QdrantService().delete_by_kb_id(kb_id)
+    except Exception:  # noqa: BLE001
+        vector_removed = False
+        logger.warning("删除知识库向量失败 kb_id=%s", kb_id, exc_info=True)
+
+    # ORM 级联（cascade=all, delete-orphan + FK ondelete=CASCADE）一并删除 documents -> chunks
+    db.delete(kb)
+    db.commit()
+
+    bm25_removed = True
+    try:
+        clear_bm25_index(kb_id)
+    except Exception:  # noqa: BLE001
+        bm25_removed = False
+        logger.warning("删除知识库 BM25 索引失败 kb_id=%s", kb_id, exc_info=True)
+
+    file_removed = True
+    try:
+        remove_kb_dir(kb_id)
+    except Exception:  # noqa: BLE001
+        file_removed = False
+        logger.warning("删除知识库上传目录失败 kb_id=%s", kb_id, exc_info=True)
+
+    # 残留的 QA 缓存 key（qa:{kb_id}:*）因不再被读而自然过期，无需主动扫描
+    index_status.clear_kb_status(kb_id)
+
+    return {
+        "detail": "知识库已删除",
+        "id": kb_id,
+        "name": name,
+        "vector_removed": vector_removed,
+        "bm25_removed": bm25_removed,
+        "file_removed": file_removed,
+    }
+
+
 @router.post(
     "/{kb_id}/documents",
     response_model=DocumentOut,
@@ -98,7 +159,7 @@ def get_kb(
 async def upload_document(
     kb_id: int,
     background_tasks: BackgroundTasks,
-    file: UploadFile = File(..., description="PDF 或 TXT 文件"),
+    file: UploadFile = File(..., description="PDF / TXT / Markdown（后者为 OCR 产物）文件"),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_active_user),
 ) -> DocumentOut:
@@ -106,7 +167,10 @@ async def upload_document(
 
     流程：校验知识库存在 -> 类型/大小校验并落盘 -> 计算 hash 去重 -> 写入 documents 表
     -> 响应后由 BackgroundTasks 执行解析/清洗/切分/建库。
-    去重范围：同一知识库内相同 hash 视为重复，返回 409 并删除已落盘文件。
+    .md 走 md_parser，能还原页码与标题层级（扫描版教材 OCR 产物的入库通道）。
+    去重范围：同一知识库内相同 hash 视为重复，返回 409。
+    重复时只在「本次落盘路径与已有记录不同」时才删副本：同名重复上传写回的是同一个
+    路径，无条件删除会把已入库文档的原始文件清掉（后果：该文档再也无法重建索引）。
     上传后状态为 pending，处理完成后由流水线置为 completed/failed。
     """
     kb = _get_kb_or_404(db, kb_id)
@@ -119,7 +183,8 @@ async def upload_document(
         .first()
     )
     if duplicate is not None:
-        remove_file(stored.rel_path)
+        if stored.rel_path != duplicate.path:
+            remove_file(stored.rel_path)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"文件内容重复，已存在同名同内容文档 (id={duplicate.id}, filename={duplicate.filename})",

@@ -13,6 +13,8 @@ export const kbApi = {
   list: () => request.get('/api/kb'),
   create: (data) => request.post('/api/kb', data),
   detail: (kbId) => request.get(`/api/kb/${kbId}`),
+  // DELETE /api/kb/{id} -> 清理向量 + BM25 + 文档/切片 + 上传目录 + Redis 索引状态（不可恢复）
+  remove: (kbId) => request.delete(`/api/kb/${kbId}`),
   // Day 32：文档列表 / 重建索引 / 重建状态
   documents: (kbId) => request.get(`/api/kb/${kbId}/documents`),
   reindex: (kbId) => request.post(`/api/kb/${kbId}/reindex`),
