@@ -16,7 +16,12 @@ from app.models import Document, DocumentChunk, KnowledgeBase
 from app.services.ingestion.chunker import chunk_blocks, run_chunking
 from app.services.ingestion.pdf_parser import ParsedBlock
 from app.services.ingestion.storage import resolve_path
-from app.services.ingestion.text_utils import count_tokens
+from app.services.retrieval.embedding import (
+    MAX_INPUT_TOKENS,
+    clip_to_token_limit,
+    estimate_api_tokens,
+)
+from app.utils.tokens import estimate_tokens
 from app.core.config import settings
 
 
@@ -29,13 +34,6 @@ def _block(text, page_no=1, type_="text", section=None):
 
 
 # ------------------------- 纯逻辑测试 -------------------------
-
-def test_count_tokens_basic():
-    assert count_tokens("") == 0
-    assert count_tokens("中文") == 2
-    assert count_tokens("abcd") == 1          # 4 latin chars ~ 1 token
-    assert count_tokens("abcdefgh") == 2
-
 
 def test_empty_blocks_no_chunk():
     assert chunk_blocks([], document_id=1, kb_id=1) == []
@@ -95,7 +93,7 @@ def test_oversized_block_split_within_size():
     assert len(chunks) > 1, "超长块应被拆成多个 chunk"
     # 每个 chunk token 数不超过窗口（overlap 已计入预算）
     for c in chunks:
-        assert count_tokens(c.content) <= chunk_size
+        assert estimate_tokens(c.content) <= chunk_size
         assert c.page_no == 3
         assert c.section_title == "长段"
     # 内容无丢失：所有句子都能在 chunks 中找到
@@ -112,12 +110,37 @@ def test_overlap_between_consecutive_chunks():
     assert len(chunks) >= 2
     # 每个 chunk 总长不超窗口（重叠已计入预算）
     for c in chunks:
-        assert count_tokens(c.content) <= chunk_size
+        assert estimate_tokens(c.content) <= chunk_size
     # 后一个 chunk 以前一个的尾句（重叠）开头
     assert chunks[1].content.startswith("句二。")
     assert "句二。" in chunks[0].content
     assert chunks[2].content.startswith("句三。")
     assert chunks[-1].content.startswith("句五。")
+
+
+def test_math_heavy_block_is_split_not_clipped():
+    """回归：公式/英文密集的内容必须切到 Embedding 上限以内，而不是发送前被截尾。
+
+    实测《推荐系统》OCR 产物：切分与发送各用一套 token 口径时，540 个 chunk 有
+    112 个（20.7%）超 480 token 而在发送前被截断，尾部文字永远进不了向量。
+    """
+    frag = (
+        "推荐系统把用户集合 U 与物品集合 I 映射到评分，"
+        "矩阵分解令 r_hat_{ui} = sum_{k=1}^{f} p_{uk} * q_{ki} + mu + b_u + b_i，"
+        "其中 mu 为全局均值，b_u 与 b_i 为偏置，f 为隐向量维度。"
+    )
+    blocks = [_block(frag * 12, page_no=7, section="矩阵分解")]
+    chunks = chunk_blocks(
+        blocks, document_id=1, kb_id=1,
+        chunk_size=settings.CHUNK_SIZE, overlap=settings.CHUNK_OVERLAP,
+    )
+    assert len(chunks) >= 3, "长内容应被切细而不是塞成一两块"
+    for c in chunks:
+        assert estimate_api_tokens(c.content) <= MAX_INPUT_TOKENS
+        # 无需截断即是无损：截断函数原样返回说明这个 chunk 本就能整块送进模型
+        assert clip_to_token_limit(c.content) == c.content
+    # 内容不丢：切完拼回来仍能找到最后一句（截断式做法会丢尾）
+    assert "f 为隐向量维度" in "".join(c.content for c in chunks)
 
 
 def test_save_chunks_idempotent_and_run_chunking(tmp_path):

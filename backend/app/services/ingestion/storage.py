@@ -26,7 +26,7 @@ _UNSAFE_NAME = re.compile(r"[^\w.\-\u4e00-\u9fff]")
 @dataclass
 class StoredFile:
     """上传文件的元信息"""
-    file_type: str   # pdf / txt
+    file_type: str   # pdf / txt / md
     size: int        # 字节
     hash: str        # SHA256
     path: Path       # 绝对路径
@@ -34,7 +34,7 @@ class StoredFile:
 
 
 def _validate_ext(filename: str) -> str:
-    """校验扩展名，返回小写类型（pdf/txt）。非法类型抛 400。"""
+    """校验扩展名，返回小写类型（pdf/txt/md）。非法类型抛 400。"""
     suffix = Path(filename).suffix.lower().lstrip(".")
     allowed = settings.allowed_file_types_list
     if suffix not in allowed:

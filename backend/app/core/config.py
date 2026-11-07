@@ -66,6 +66,15 @@ class Settings(BaseSettings):
     LLM_MAX_TOKENS: int = 2048
     LLM_TEMPERATURE: float = 0.3
 
+    # ---------- VLM OCR（扫描版教材接入） ----------
+    # 五模型实测选型：Qwen3-VL-30B-A3B 与 32B 准确率无差、单页快约 20%；
+    # DeepSeek-OCR 虽 3s/页但存在静默输出空内容的页，PaddleOCR-VL 输出含坐标 token，均已排除。
+    VLM_OCR_MODEL: str = "Qwen/Qwen3-VL-30B-A3B-Instruct"
+    VLM_OCR_WORKERS: int = 5          # 并发页数，受 API Key 最大并发配额约束，超限返 429
+    VLM_OCR_DPI: int = 200            # 页面渲染分辨率
+    VLM_OCR_MAX_TOKENS: int = 3000    # 单页输出上限
+    OCR_OUTPUT_DIR: str = "data/ocr"  # OCR 产物目录（派生数据，不入版本库）
+
     # ---------- 检索参数 ----------
     BM25_TOP_K: int = 20
     DENSE_TOP_K: int = 20
@@ -91,7 +100,8 @@ class Settings(BaseSettings):
     # ---------- 文件上传 ----------
     UPLOAD_DIR: str = "data/raw"
     MAX_UPLOAD_SIZE_MB: int = 50
-    ALLOWED_FILE_TYPES: str = "pdf,txt"
+    # md 为 OCR 产物（带页码标记的 Markdown）的上传通道，由 md_parser 解析
+    ALLOWED_FILE_TYPES: str = "pdf,txt,md"
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
@@ -126,6 +136,12 @@ class Settings(BaseSettings):
         确保文件统一落在仓库根的 data/raw 下。
         """
         p = Path(self.UPLOAD_DIR)
+        return p if p.is_absolute() else (PROJECT_ROOT / p)
+
+    @property
+    def ocr_output_dir_path(self) -> Path:
+        """OCR 产物目录绝对路径，相对路径同样按项目根解析。"""
+        p = Path(self.OCR_OUTPUT_DIR)
         return p if p.is_absolute() else (PROJECT_ROOT / p)
 
 

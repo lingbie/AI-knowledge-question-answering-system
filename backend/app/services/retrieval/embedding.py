@@ -8,6 +8,8 @@
 - 返回顺序与输入严格一致（按 API 返回的 index 排序）
 - 维度校验：每条向量必须为 settings.EMBEDDING_DIM(=1024) 维
 - 懒加载并复用 OpenAI 客户端；未配置有效 API Key 时抛出清晰异常
+- 输入长度防护：模型单条上限 512 token 且**超限直接返回 400（不会自动截断）**，
+  故发送前按保守估算裁切到 MAX_INPUT_TOKENS 以内，避免个别超长 chunk 打断整库建库
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ from typing import Sequence
 from openai import OpenAI
 
 from app.core.config import settings
+from app.utils.tokens import estimate_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +30,37 @@ MAX_BATCH_SIZE = 32
 _REQUEST_TIMEOUT = 60.0
 # 客户端内置重试次数（指数退避），应对偶发网络抖动
 _MAX_RETRIES = 3
+
+# 模型单条输入上限 512 token，留出余量后作为发送前截断目标
+MAX_INPUT_TOKENS = 480
+
+
+def estimate_api_tokens(text: str) -> int:
+    """估算单条输入在 Embedding API 侧的 token 数。
+
+    实现已下沉到 app.utils.tokens，与切分器共用。两处口径不一致会造成
+    “切得过大、导致发送前被截断”（历史问题：《推荐系统》20.7% chunk 的尾部文字丢失）。
+    保留本函数名是因为它是“API 侧看到的长度”这一概念在读侧的自然入口。
+    """
+    return estimate_tokens(text)
+
+
+def clip_to_token_limit(text: str, limit: int = MAX_INPUT_TOKENS) -> str:
+    """把单条输入裁切到 limit token 以内（保留开头）；未超限则原样返回。
+
+    估算随前缀长度单调不降，故二分找「估算不超 limit」的最大前缀长度；
+    不用比例折算是因为头部字符组成偏离全文均值时（如中文集中在开头）仍可能越线。
+    """
+    if not text or estimate_api_tokens(text) <= limit:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if estimate_api_tokens(text[:mid]) <= limit:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip()
 
 
 class EmbeddingError(RuntimeError):
@@ -97,11 +131,17 @@ class EmbeddingService:
 
         - 空列表返回空列表
         - 返回顺序与输入严格一致
-        - 调用方应避免传入空字符串（模型对空串行为未定义）
+        - 发送前统一 strip + 超长裁切（API 对 >512 token 的输入返回 400、不会自行截断）
         """
         if not texts:
             return []
-        cleaned = [("" if t is None else str(t)).strip() for t in texts]
+        raw = [("" if t is None else str(t)).strip() for t in texts]
+        cleaned = [clip_to_token_limit(s) for s in raw]
+        clipped = sum(1 for a, b in zip(raw, cleaned) if a != b)
+        if clipped:
+            logger.info(
+                "embedding 输入超长已截断 %d/%d 条（上限 %d token）", clipped, len(raw), MAX_INPUT_TOKENS
+            )
         vectors: list[list[float]] = []
         total_batches = (len(cleaned) + self.max_batch - 1) // self.max_batch
         for i in range(0, len(cleaned), self.max_batch):

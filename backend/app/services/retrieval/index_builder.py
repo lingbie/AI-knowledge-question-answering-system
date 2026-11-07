@@ -3,6 +3,9 @@
 读取 document_chunks -> 调用 Embedding 批量编码 -> 写入 Qdrant -> 回填 vector_point_id。
 供建库脚本（scripts/build_vector_index.py）与文档入库后自动索引（Day 14）复用。
 
+容错策略：编码按 batch 进行，单 batch 失败则降级逐条重试，仍失败的条目跳过（返回 None），
+保证个别异常 chunk（如超出模型上限的 OCR 代码/公式乱码）不会拖垮整库建库。
+
 point_id 采用 UUID（与 document_chunks.vector_point_id 字段类型/注释一致）：
 - 首次建库为每个 chunk 生成 UUID 并回填
 - 已建过库的 chunk 复用其 UUID，upsert 天然覆盖（幂等）
@@ -17,10 +20,40 @@ from qdrant_client.models import PointStruct
 from sqlalchemy.orm import Session
 
 from app.models import Document, DocumentChunk
-from app.services.retrieval.embedding import EmbeddingService
+from app.services.retrieval.embedding import MAX_BATCH_SIZE, EmbeddingService
 from app.services.retrieval.qdrant_service import QdrantService
 
 logger = logging.getLogger(__name__)
+
+
+def _encode_safely(
+    embedding: EmbeddingService, texts: list[str]
+) -> list[list[float] | None]:
+    """分批编码：单批失败则逐条重试，仍失败的条目返回 None（与输入位置一一对应）。
+
+    EmbeddingService.encode 内部失败会抛 EmbeddingError，若直接向上冒落，
+    一条坏 chunk 就会让整库零向量（进而 BM25 也没建、导致全量误拒答）。
+    """
+    size = max(1, int(getattr(embedding, "max_batch", MAX_BATCH_SIZE) or MAX_BATCH_SIZE))
+    out: list[list[float] | None] = [None] * len(texts)
+    for start in range(0, len(texts), size):
+        batch = texts[start : start + size]
+        try:
+            vecs = embedding.encode(batch)
+            out[start : start + len(batch)] = list(vecs[: len(batch)])
+            continue
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "embedding 批量编码失败（起=%d 条数=%d），降级逐条重试：%s", start, len(batch), exc
+            )
+        for j, text in enumerate(batch):
+            try:
+                out[start + j] = embedding.encode([text])[0]
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "跳过无法编码的文本（序号=%d 长度=%d）：%s", start + j, len(text or ""), exc
+                )
+    return out
 
 
 def _build_payload(chunk: DocumentChunk, kb_id: int) -> dict:
@@ -48,6 +81,7 @@ def index_document_chunks(
 
     - reindex=True：先删除该文档旧向量并清空 vector_point_id，再全部重建
     - 编码走 batch（EmbeddingService 内部按 <=32 自动分批，顺序与输入一致）
+    - 单条编码失败只跳过该 chunk，不中断整文档建库
     - 成功后回填 document_chunks.vector_point_id 并提交事务
     """
     embedding = embedding or EmbeddingService()
@@ -78,14 +112,26 @@ def index_document_chunks(
         if not c.vector_point_id:
             c.vector_point_id = str(uuid.uuid4())
 
-    # 批量编码（返回顺序与 chunks 一致）
-    vectors = embedding.encode([c.content for c in chunks])
+    # 批量编码（失败降级逐条、仍失败则置 None 跳过）
+    vectors = _encode_safely(embedding, [c.content for c in chunks])
+    pairs = [(c, vec) for c, vec in zip(chunks, vectors) if vec is not None]
+    skipped = len(chunks) - len(pairs)
+    if skipped:
+        logger.warning(
+            "文档建库跳过 %d 个无法编码的 chunk document_id=%s（BM25 仍覆盖这些片段）",
+            skipped, document_id,
+        )
+        # 未写入向量的 chunk 不能残留 UUID，否则库里挂着指向不存在点的 id
+        encoded = {c.id for c, _ in pairs}
+        for c in chunks:
+            if c.id not in encoded:
+                c.vector_point_id = None
 
     points = [
         PointStruct(id=c.vector_point_id, vector=vec, payload=_build_payload(c, kb_id))
-        for c, vec in zip(chunks, vectors)
+        for c, vec in pairs
     ]
-    written = qdrant.upsert_vectors(points)
+    written = qdrant.upsert_vectors(points) if points else 0
 
     # 回填 vector_point_id
     db.commit()

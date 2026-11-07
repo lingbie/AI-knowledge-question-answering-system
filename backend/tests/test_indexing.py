@@ -255,6 +255,35 @@ def test_reindex_kb_not_found(auth_header):
     assert client.post("/api/kb/999999/reindex", headers=auth_header).status_code == 404
 
 
+class _StubEmbedding:
+    """含 POISON 文本的调用一律抛错（模拟 API 400），其余正常返回。"""
+
+    max_batch = 3
+
+    def encode(self, texts):
+        self.batches.append(len(texts))
+        if "POISON" in texts:
+            raise RuntimeError("400 The parameter is invalid")
+        return [[0.1, 0.2] for _ in texts]
+
+    def __init__(self) -> None:
+        self.batches: list[int] = []
+
+
+def test_encode_safely_degrades_and_skips_bad_item():
+    """建库容错：单条编码失败只跳过该条，不抛异常、不影响其余 chunk。"""
+    from app.services.retrieval.index_builder import _encode_safely
+
+    stub = _StubEmbedding()
+    texts = [f"chunk-{i}" for i in range(7)] + ["POISON"]
+    out = _encode_safely(stub, texts)
+
+    assert len(out) == len(texts)               # 位置与输入一一对应
+    assert out[-1] is None                      # 坏条返回 None，而不是整批失败
+    assert all(v is not None for v in out[:7])  # 其余 chunk 照常拿到向量
+    assert stub.batches[:2] == [3, 3]           # 正常情况按 max_batch 分批
+
+
 def test_reindex_requires_auth():
     assert client.post("/api/kb/1/reindex").status_code in (401, 403)
     assert client.get("/api/kb/1/reindex/status").status_code in (401, 403)
