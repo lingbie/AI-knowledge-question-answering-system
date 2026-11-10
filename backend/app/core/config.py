@@ -35,8 +35,8 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
     # ---------- CORS ----------
-    # 逗号分隔的来源列表，如 "http://localhost:5173,http://127.0.0.1:5173"
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # 逗号分隔的来源列表，如 "http://localhost:5174,http://127.0.0.1:5174"（前端固定跑 5174）
+    CORS_ORIGINS: str = "http://localhost:5174,http://127.0.0.1:5174"
 
     # ---------- MySQL ----------
     MYSQL_HOST: str = "127.0.0.1"
@@ -84,9 +84,10 @@ class Settings(BaseSettings):
 
     # ---------- 拒答（Day 29 两层拒答） ----------
     # 硬拒答阈值：仅当 Reranker 精排成功(degraded=False)时，top_score 低于此值直接拒答、不调 LLM。
-    # 取保守低值：语义改写类正确检索的 relevance_score 也可能很低(Day23 实测低至 0.011)，
-    # 阈值过高会误拒；确切阈值待评价集「无答案类」分数分布(Day 37-38)调优。
-    REFUSAL_TOP_SCORE_THRESHOLD: float = 0.01
+    # 依据 50 条评价集正式标定（data/eval/eval_day38_analysis.md，2026-11-10）：
+    # D 方案 top1 relevance_score 分布为 命中类 min=0.7407 / 无答案类 max=0.2027，二者完全可分；
+    # 取 T=0.25 时无答案 100% 拒答、gold 命中类 0% 误拒（被拒的 2 条有答案 query 本身检索已失败）。
+    REFUSAL_TOP_SCORE_THRESHOLD: float = 0.25
 
     # ---------- QA 缓存（Day 30，Redis） ----------
     # Key=qa:{kb_id}:{kb_version}:{query_hash}，TTL 默认 1 小时；kb.version 递增使旧版本 key 自然失效。
