@@ -1,4 +1,4 @@
-# 检索链路四阶段对比总结（论文第 4 章素材）
+# 检索链路四阶段对比总结
 
 > 汇总 Day 19-23 实验：BM25 / Dense / Hybrid-RRF / Hybrid-RRF+Reranker 四路对比，量化混合检索
 > 与重排序的递进增益。数据源：`hybrid_eval_day19.{json,md}`、`rerank_eval_day23.{json,md}`。
