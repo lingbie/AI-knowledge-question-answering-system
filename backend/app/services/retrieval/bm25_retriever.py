@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.config import PROJECT_ROOT, settings
 from app.models import Document, DocumentChunk
 from app.services.retrieval.dense_retriever import RetrievedChunk
+from app.utils.files import unlink_with_retry
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +119,8 @@ def clear_bm25_index(kb_id: int) -> None:
     """删除某知识库的 BM25 索引文件与内存缓存（KB/文档删除时调用）。"""
     _index_cache.pop(kb_id, None)
     try:
-        _index_path(kb_id).unlink(missing_ok=True)
+        # Windows 下刚写入的 pkl 可能被 AV/索引器瞬时占用，短重试后再放弃
+        unlink_with_retry(_index_path(kb_id))
     except OSError as e:  # noqa: PERF203
         logger.warning("删除 BM25 索引失败 kb_id=%s: %s", kb_id, e)
 
