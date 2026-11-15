@@ -5,13 +5,14 @@ DELETE /api/documents/{document_id}：删除文档（仅所属库的创建者/�
                                     清理 Qdrant 向量 + 重建 BM25 + 级联删 chunks + 物理文件）
 """
 import logging
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import assert_kb_manageable, get_current_active_user
+from app.core.dependencies import assert_kb_manageable, assert_kb_visible, get_current_active_user
 from app.models import Document, DocumentChunk, KnowledgeBase, User
 from app.schemas.kb import DocIndexStatus, DocumentDetail
 from app.services.ingestion.storage import remove_file
@@ -39,10 +40,13 @@ def _get_doc_or_404(db: Session, document_id: int) -> Document:
 def get_document(
     document_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_active_user),
 ) -> DocumentDetail:
-    """返回文档元信息与处理状态；chunk_count 为已切分入库的片段数量。"""
+    """返回文档元信息与处理状态；chunk_count 为已切分入库的片段数量（私有库不可见者 403）。"""
     doc = _get_doc_or_404(db, document_id)
+    kb = db.get(KnowledgeBase, doc.kb_id)
+    if kb is not None:
+        assert_kb_visible(kb, current_user)
     chunk_count = (
         db.query(func.count(DocumentChunk.id))
         .filter(DocumentChunk.document_id == doc.id)
@@ -84,12 +88,23 @@ def delete_document(
     filename = doc.filename
     kb_id = doc.kb_id
 
-    # 清理 Qdrant 向量（Day 14：删除文档同步删除其向量，失败不阻断）
+    # 清理 Qdrant 向量（Day 14：删除文档同步删除其向量，失败不阻断；短重试降低孤儿向量概率）
     vector_removed = True
     try:
-        QdrantService().delete_by_document_id(document_id)
+        for attempt in range(3):
+            try:
+                QdrantService().delete_by_document_id(document_id)
+                break
+            except Exception:  # noqa: BLE001
+                if attempt == 2:
+                    raise
+                time.sleep(0.5)
     except Exception:  # noqa: BLE001
         vector_removed = False
+        logger.warning(
+            "删除文档向量失败（已重试 3 次），document_id=%s 可按 payload.document_id 手工清理",
+            document_id, exc_info=True,
+        )
 
     # ORM 级联（cascade=all, delete-orphan + FK ondelete=CASCADE）会一并删除 chunks
     # 先单独提交删除：文档已不存在，流水不能再引用它（FK 会直接报错），只把文件名写进 detail

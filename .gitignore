@@ -79,6 +79,8 @@ data/ocr/*
 !data/processed/stopwords.txt
 # 评价集需要纳入版本管理
 !data/eval/*
+# 数据集历史备份不入库（如单层分块版本备份）
+data/eval/*.backup.json
 *.pkl
 *.faiss
 
@@ -86,6 +88,10 @@ data/ocr/*
 uploads/
 tmp/
 temp/
+# 沙箱/受限环境下 tempfile 会回退到 cwd，测试产生的临时文件（如超大文件上传用例）
+backend/tmp*
+backend/pytest-of-*/
+backend/????????
 
 # ===========================
 # IDE / 编辑器

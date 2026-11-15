@@ -83,7 +83,7 @@ async def save_upload(kb_id: int, file: UploadFile) -> StoredFile:
                 size += len(chunk)
                 if size > max_bytes:
                     raise HTTPException(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                         detail=f"文件超过大小上限 {settings.MAX_UPLOAD_SIZE_MB}MB",
                     )
                 hasher.update(chunk)

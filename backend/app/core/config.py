@@ -3,14 +3,21 @@
 使用 pydantic-settings 从环境变量 / backend/.env 文件加载配置。
 所有配置项与 .env.example 一一对应。
 """
+import logging
+import secrets
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 项目根目录：backend/app/core/config.py -> parents[3] = 仓库根
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+logger = logging.getLogger(__name__)
+
+# 已知的弱默认 SECRET_KEY（与 .env.example 中的占位值保持一致）
+_WEAK_SECRET_DEFAULTS = {"", "change-me-to-a-random-secret-key", "changeme", "secret"}
 
 
 class Settings(BaseSettings):
@@ -81,6 +88,21 @@ class Settings(BaseSettings):
     RRF_K: int = 60
     RRF_TOP_M: int = 15
     RERANK_TOP_N: int = 5
+    # Rerank 候选按 parent 去重（双层结构优化）：同一 parent 的多个 child 只保留 RRF 名次
+    # 最高的一个进入精排。动机：细粒度 child 使同主题邻居块分数挤压（12 库双层实测：
+    # 40 条中 8 条首 gold 名次下沉、MRR@10 由 0.697 降至 0.649），去重后候选为不同
+    # parent 的代表性块，恢复 Reranker 区分度；RAG 层本就要扩展回 parent，对最终证据无损。
+    # DB 中查不到的 chunk（测试 mock / 存量单层 chunk）各视为独立 parent，不受影响。
+    RERANK_PARENT_DEDUP: bool = True
+    # Query 改写（加分项 3）：检索前用 LLM 将口语化问题改写为精确查询，提升双路召回；
+    # 论文对比实验（改写前后 Recall@5/MRR）通过 QUERY_REWRITE_ENABLED 开关切换
+    QUERY_REWRITE_ENABLED: bool = True
+    QUERY_REWRITE_TEMPERATURE: float = 0.1  # 改写要求确定性，低于答案生成温度
+    QUERY_REWRITE_MAX_TOKENS: int = 64      # 改写输出短查询，防跑偏
+    # 流式问答（SSE）是否走 Query 改写：改写是检索前的一次串行 LLM 调用（实测 0.3~1.5s），
+    # 直接抬高流式首 token 延迟（TTFT）；默认 False——流式优先响应速度，非流式链路与
+    # 论文对比实验（QUERY_REWRITE_ENABLED）不受影响。置 True 可恢复流式改写。
+    QUERY_REWRITE_STREAM_ENABLED: bool = False
 
     # ---------- 拒答（Day 29 两层拒答） ----------
     # 硬拒答阈值：仅当 Reranker 精排成功(degraded=False)时，top_score 低于此值直接拒答、不调 LLM。
@@ -97,6 +119,9 @@ class Settings(BaseSettings):
     # ---------- Chunk 切分 ----------
     CHUNK_SIZE: int = 384       # 单个 Chunk 目标 token 数（近似）
     CHUNK_OVERLAP: int = 64     # 相邻 Chunk 重叠 token 数（近似）
+    # 父子双层结构（加分项 P0-1）：Parent 用于答案生成上下文，Child 用于检索匹配（仅 Child 建向量/BM25）
+    PARENT_CHUNK_SIZE: int = 768  # Parent Chunk 目标 token 数（答案上下文粒度）
+    CHILD_CHUNK_SIZE: int = 256   # Child Chunk 目标 token 数（检索匹配粒度）
 
     # ---------- 文件上传 ----------
     UPLOAD_DIR: str = "data/raw"
@@ -116,6 +141,22 @@ class Settings(BaseSettings):
             f"@{data.get('MYSQL_HOST', '127.0.0.1')}:{data.get('MYSQL_PORT', 3306)}"
             f"/{data.get('MYSQL_DATABASE', 'knowledge_qa')}?charset=utf8mb4"
         )
+
+    @model_validator(mode="after")
+    def _guard_secret_key(self) -> "Settings":
+        """弱默认 SECRET_KEY 防线：生产环境拒绝启动，开发环境自动生成随机密钥。"""
+        if self.SECRET_KEY in _WEAK_SECRET_DEFAULTS:
+            if self.APP_ENV == "production":
+                raise ValueError(
+                    "生产环境必须配置强随机 SECRET_KEY（在 backend/.env 中设置，"
+                    "可用 python -c \"import secrets; print(secrets.token_urlsafe(48))\" 生成）"
+                )
+            self.SECRET_KEY = secrets.token_urlsafe(48)
+            logger.warning(
+                "SECRET_KEY 为弱默认值，已自动生成随机密钥（重启后已有登录态将失效）；"
+                "建议在 backend/.env 中配置固定强随机值"
+            )
+        return self
 
     @property
     def cors_origins_list(self) -> list[str]:

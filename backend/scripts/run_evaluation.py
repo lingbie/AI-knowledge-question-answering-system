@@ -31,12 +31,13 @@ _BACKEND = Path(__file__).resolve().parents[1]
 if str(_BACKEND) not in sys.path:
     sys.path.insert(0, str(_BACKEND))
 
-from app.core.config import PROJECT_ROOT  # noqa: E402
+from app.core.config import PROJECT_ROOT, settings  # noqa: E402
 from app.services.rerank.reranker_service import RerankerService  # noqa: E402
 from app.services.retrieval.bm25_retriever import bm25_search  # noqa: E402
 from app.services.retrieval.dense_retriever import dense_search  # noqa: E402
 from app.services.retrieval.hybrid_search import hybrid_search  # noqa: E402
 from app.services.retrieval.retrieval_pipeline import retrieve  # noqa: E402
+from app.services.retrieval.query_rewriter import rewrite_query  # noqa: E402
 
 DATASET_PATH = PROJECT_ROOT / "data" / "eval" / "eval_dataset.json"
 DEFAULT_OUT = PROJECT_ROOT / "data" / "eval" / "eval_results_day38.json"
@@ -105,20 +106,66 @@ def mrr_at_10(ranks: list[int]) -> float:
     return 1.0 / ranks[0] if ranks and ranks[0] <= MRR_K else 0.0
 
 
+# ---------------- parent 级口径（双层结构专用） ----------------
+# child 粒度下多个 gold child 常同属一个 parent（RAG 层扩展后上下文等价），
+# child 级 MRR 会惩罚并不存在的排序差异；parent 级口径把命中与 gold 都映射到
+# parent 去重后再计算，更贴近真实答案体验。
+_CHILD_PARENT: dict[int, int] = {}
+
+
+def load_child_parent_map() -> None:
+    """一次性加载 child -> parent 映射（仅双层 child；存量单层 chunk 不在表中，按自身计）。"""
+    global _CHILD_PARENT
+    from app.core.database import SessionLocal
+    from app.models import DocumentChunk
+
+    db = SessionLocal()
+    try:
+        rows = (
+            db.query(DocumentChunk.id, DocumentChunk.parent_chunk_id)
+            .filter(
+                DocumentChunk.chunk_type == "child",
+                DocumentChunk.parent_chunk_id.isnot(None),
+            )
+            .all()
+        )
+        _CHILD_PARENT = dict(rows)
+    finally:
+        db.close()
+    print(f"parent 级口径：child->parent 映射 {len(_CHILD_PARENT)} 条")
+
+
+def to_parent_ids(ids: list[int]) -> list[int]:
+    """chunk id 序列映射到 parent id 序列并去重（保持首现顺序；无映射的按自身计）。"""
+    seen: set[int] = set()
+    out: list[int] = []
+    for cid in ids:
+        p = _CHILD_PARENT.get(cid, cid)
+        if p not in seen:
+            seen.add(p)
+            out.append(p)
+    return out
+
+
 # ---------------- 评测主体 ----------------
 
 def evaluate_answerable(item: dict, schemes: list[str]) -> dict:
     """有答案条目：四方案各跑一遍，算指标。"""
     gold = item["gold_chunk_ids"]
+    gold_parents = set(to_parent_ids(gold))
     out: dict = {}
     for s in schemes:
         r = run_scheme(s, item["query"], item["kb_id"])
         ranks = gold_ranks(r["ids"], gold)
+        ranks_p = gold_ranks(to_parent_ids(r["ids"]), sorted(gold_parents))
         out[s] = {
             "ranks": ranks,
             "hit@5": hit_at_5(ranks),
             "gold_recall@5": sum(1 for rk in ranks if rk <= 5) / len(gold),
             "mrr@10": mrr_at_10(ranks),
+            "ranks_parent": ranks_p,
+            "hit@5_parent": hit_at_5(ranks_p),
+            "mrr@10_parent": mrr_at_10(ranks_p),
             "latency_ms": round(r["latency_ms"], 1),
             "top1_score": r["scores"][0] if r["scores"] else None,
             **r["extra"],
@@ -149,6 +196,8 @@ def aggregate(rows: list[dict], schemes: list[str]) -> dict:
         hit = [r["schemes"][s]["hit@5"] for r in rows]
         grec = [r["schemes"][s]["gold_recall@5"] for r in rows]
         mrr = [r["schemes"][s]["mrr@10"] for r in rows]
+        mrr_p = [r["schemes"][s]["mrr@10_parent"] for r in rows]
+        hit_p = [r["schemes"][s]["hit@5_parent"] for r in rows]
         lat = [r["schemes"][s]["latency_ms"] for r in rows]
         agg[s] = {
             "scheme_name": SCHEME_NAMES[s],
@@ -156,6 +205,8 @@ def aggregate(rows: list[dict], schemes: list[str]) -> dict:
             "hit@5": round(sum(hit) / len(hit), 4) if hit else 0.0,
             "gold_recall@5": round(sum(grec) / len(grec), 4) if grec else 0.0,
             "mrr@10": round(sum(mrr) / len(mrr), 4) if mrr else 0.0,
+            "hit@5_parent": round(sum(hit_p) / len(hit_p), 4) if hit_p else 0.0,
+            "mrr@10_parent": round(sum(mrr_p) / len(mrr_p), 4) if mrr_p else 0.0,
             "latency_ms_avg": round(statistics.mean(lat), 1) if lat else 0.0,
             "latency_ms_p95": round(sorted(lat)[int(0.95 * (len(lat) - 1))], 1) if lat else 0.0,
         }
@@ -206,12 +257,13 @@ def threshold_advice(answerable_rows: list[dict], no_answer_rows: list[dict]) ->
 
 def print_summary(agg: dict, by_cat: dict, advice: dict | None) -> None:
     """控制台打印 Markdown 对比表（可直接粘进论文草稿）。"""
-    print("\n## 四方案对比（50 条评价集，Recall@5 / MRR@10）\n")
-    print("| 方案 | Hit@5 | GoldRecall@5 | MRR@10 | 平均延迟(ms) | P95延迟(ms) |")
-    print("|---|---|---|---|---|---|")
+    print("\n## 四方案对比（Recall@5 / MRR@10，含 parent 级口径）\n")
+    print("| 方案 | Hit@5 | GoldRecall@5 | MRR@10 | Hit@5(parent) | MRR@10(parent) | 平均延迟(ms) | P95延迟(ms) |")
+    print("|---|---|---|---|---|---|---|---|")
     for s, a in agg.items():
         print(f"| {s} {a['scheme_name']} | {a['hit@5']:.2%} | {a['gold_recall@5']:.2%} "
-              f"| {a['mrr@10']:.4f} | {a['latency_ms_avg']} | {a['latency_ms_p95']} |")
+              f"| {a['mrr@10']:.4f} | {a['hit@5_parent']:.2%} | {a['mrr@10_parent']:.4f} "
+              f"| {a['latency_ms_avg']} | {a['latency_ms_p95']} |")
     print("\n## 分类别 Hit@5\n")
     cats = list(by_cat.keys())
     header = "| 类别 | n | " + " | ".join(f"{s} {SCHEME_NAMES[s]}" for s in agg) + " |"
@@ -237,6 +289,9 @@ def main() -> None:
                     help="无答案类只在该 KB 上跑（省 API；默认对全部 KB 跑）")
     ap.add_argument("--skip-no-answer", action="store_true", help="跳过无答案类")
     ap.add_argument("--skip-answerable", action="store_true", help="跳过有答案类（只标定拒答阈值用）")
+    ap.add_argument("--rewrite", action="store_true",
+                    help="启用 Query 改写（加分项 3）：每条 query 先经 LLM 改写再评测，"
+                         "与不带本参数的基线结果对比即为改写前后效果")
     args = ap.parse_args()
     schemes = list(args.schemes.upper())
 
@@ -262,13 +317,20 @@ def main() -> None:
             all_kbs = [args.no_answer_kb]
 
     print(f"评价集 {len(items)} 条（有答案 {len(answerable)} / 无答案 {len(no_answer)}），"
-          f"方案 {schemes}，无答案 KB 范围 {all_kbs or '跳过'}")
+          f"方案 {schemes}，无答案 KB 范围 {all_kbs or '跳过'}，"
+          f"Query 改写={'开' if args.rewrite else '关'}，"
+          f"Rerank候选parent去重={'开' if settings.RERANK_PARENT_DEDUP else '关'}")
+    load_child_parent_map()
 
     answerable_rows: list[dict] = []
     for i, it in enumerate(answerable, 1):
-        res = evaluate_answerable(it, schemes)
+        # Query 改写（加分项 3）：与方案无关，每条只改写一次，四个方案共用改写后 query
+        q_effective, rewrite_ms = rewrite_query(it["query"], enabled=args.rewrite)
+        res = evaluate_answerable({**it, "query": q_effective}, schemes)
         answerable_rows.append({"id": it["id"], "category": it["category"],
                                 "kb_id": it["kb_id"], "query": it["query"],
+                                "rewritten_query": q_effective if args.rewrite else None,
+                                "rewrite_ms": round(rewrite_ms, 1) if args.rewrite else None,
                                 "gold_chunk_ids": it["gold_chunk_ids"], "schemes": res})
         flags = " ".join(
             f"{s}={'√' if res[s]['hit@5'] else '×'}@{res[s]['ranks'][:1] or '-'}" for s in schemes
@@ -277,9 +339,12 @@ def main() -> None:
 
     no_answer_rows: list[dict] = []
     for i, it in enumerate(no_answer, 1):
-        res = evaluate_no_answer(it, schemes, all_kbs)
+        q_effective, _ = rewrite_query(it["query"], enabled=args.rewrite)
+        res = evaluate_no_answer({**it, "query": q_effective}, schemes, all_kbs)
         no_answer_rows.append({"id": it["id"], "category": it["category"],
-                               "query": it["query"], "per_kb": res["per_kb"]})
+                               "query": it["query"],
+                               "rewritten_query": q_effective if args.rewrite else None,
+                               "per_kb": res["per_kb"]})
         d_scores = [kb["D"]["top1_score"] for kb in res["per_kb"].values()]
         print(f"[{i:2d}/{len(no_answer)}] {it['id']} 无答案×{len(all_kbs)}KB "
               f"D top1 最高分 {max((s for s in d_scores if s is not None), default=None)}")
@@ -295,10 +360,13 @@ def main() -> None:
             "ran_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "schemes": {s: SCHEME_NAMES[s] for s in schemes},
             "metrics": "Recall@5=hit any gold in top5; GoldRecall@5=fraction of gold in top5; "
-                       "MRR@10=mean reciprocal rank of first gold within top10",
+                       "MRR@10=mean reciprocal rank of first gold within top10; "
+                       "*_parent=gold/命中块映射回 parent 去重后的同口径指标（双层结构下更贴近答案体验）",
             "mrr_k": MRR_K,
             "rerank_top_n": RERANK_TOP_N,
+            "rerank_parent_dedup": bool(settings.RERANK_PARENT_DEDUP),
             "no_answer_kb_scope": all_kbs,
+            "query_rewrite": bool(args.rewrite),
         },
         "aggregate": agg,
         "by_category": by_cat,

@@ -16,39 +16,60 @@
 """
 from __future__ import annotations
 
+import re
+
 from app.services.retrieval.retrieval_pipeline import RetrievalResult
 
 # 证据不足时的统一拒答话术：Prompt 约束模型输出此句；单一来源，rag_service / stream_service 从此导入
 REFUSAL_TEXT = "根据现有资料无法回答该问题。"
 
-# 拒答标志检测词表：仅收录较强的拒答短语，避免「没有」「无法」等常见词单独出现时误判正常答案
-REFUSAL_MARKERS: tuple[str, ...] = (
-    REFUSAL_TEXT,
-    "根据现有资料",
-    "现有资料无法",
-    "现有资料中",
-    "资料无法",
-    "资料不足",
-    "资料中没有",
-    "资料中未",
+# 强标志：Prompt 约束的统一拒答话术。模型真拒答时整句输出，正常答案极少原样包含整句，
+# 故在答案任意位置出现均判拒答
+REFUSAL_STRONG_MARKERS: tuple[str, ...] = (REFUSAL_TEXT,)
+
+# 弱标志：常见拒答措辞。正常答案正文也会出现「根据现有资料」「资料中未……请以教材为准」
+# 等引用/免责措辞，全文子串匹配会误判（Day 43 性能测试实测：qa-014 B+树结点分裂、
+# qa-009 过拟合均为 grounded 正常答案却被置 refused=True）——故弱标志仅在答案
+# 第一句内匹配（Prompt 约束"直接回复"拒答话术，真拒答必以话术开头），且仅对短答案
+# （不超过 REFUSAL_MAX_LEN_FOR_WEAK）生效：真拒答 = 整条答案就是拒答话术，必然较短；
+# 长答案正文首句可能出现「当训练资料不足时模型会过拟合」等合法表述，不判拒答。
+# 「根据现有资料」「现有资料中」这类引导语不再收录：单独出现多为引用资料的起手式而非拒答。
+REFUSAL_WEAK_MARKERS: tuple[str, ...] = (
+    "抱歉",
     "无法回答",
     "无法作答",
     "无法找到",
     "找不到相关",
     "没有找到相关",
     "未能找到",
-    "抱歉，",
-    "抱歉!",
-    "抱歉：",
+    "资料不足",
+    "资料中没有",
+    "资料中未",
 )
+# 弱标志检测适用的答案长度上限：超过此长度的输出视为正常作答（只做强标志检测）
+REFUSAL_MAX_LEN_FOR_WEAK = 120
+# 首句切分（按中英文句末标点 / 换行）
+_FIRST_SENTENCE_SPLIT = re.compile(r"[。！？!?\n]")
 
 
 def is_refusal_answer(answer: str | None) -> bool:
-    """第二层软拒答：检测模型输出是否为拒答（空输出也视为拒答）。"""
+    """第二层软拒答：检测模型输出是否为拒答（空输出也视为拒答）。
+
+    分级检测：
+    - 空答案 -> 拒答
+    - 强标志（完整拒答话术）在答案任意位置出现 -> 拒答
+    - 弱标志（拒答措辞）：仅当答案较短（<= REFUSAL_MAX_LEN_FOR_WEAK）且出现在
+      第一句内才判拒答；出现在长答案或中后段的引用/免责措辞不判拒答（Day 43 误报回归）
+    """
     text = (answer or "").strip()
     if not text:
         return True
-    return any(m in text for m in REFUSAL_MARKERS)
+    if any(m in text for m in REFUSAL_STRONG_MARKERS):
+        return True
+    if len(text) > REFUSAL_MAX_LEN_FOR_WEAK:
+        return False
+    first_sentence = _FIRST_SENTENCE_SPLIT.split(text, 1)[0]
+    return any(m in first_sentence for m in REFUSAL_WEAK_MARKERS)
 
 
 def should_hard_refuse(retrieval: RetrievalResult, threshold: float) -> bool:

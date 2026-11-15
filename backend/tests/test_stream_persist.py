@@ -259,34 +259,36 @@ def test_second_ask_reuses_conversation(monkeypatch, reap, clean_qa):
         db.close()
 
 
-# ---------------- 3. 全库会话不走缓存 ----------------
+# ---------------- 3. 全库会话走公共库聚合缓存 ----------------
 
 @requires_mysql
 @requires_redis
-def test_all_kb_session_skips_cache(monkeypatch, reap, clean_qa):
-    """全库会话不走 QA 缓存：两次同问都实时生成并各记一条检索日志，Redis 无 qa:* 键。"""
+def test_all_kb_session_uses_public_scope_cache(monkeypatch, reap, clean_qa):
+    """全库会话（kb_id=None，多租户加分项 6）缓存 scope="all"、版本取公共库 version 之和：
+
+    首问实时生成并记检索日志；二问命中缓存（不调检索 -> 无新检索日志）。
+    """
     _patch_stream(monkeypatch, pieces=["全库答案。"])
     q = f"全库缓存语义问题 {uuid.uuid4().hex[:8]}"
     header = _login()
     msg_ids = []
 
-    for _ in range(2):
+    for i in range(2):
         events = _sse({"query": q, "kb_id": None}, header)
         meta = _meta(events)
         reap["conv"].append(meta["conversation_id"])
         msg_ids.append(meta["message_id"])
-        assert _done(events).get("cache_hit") is not True
+        if i == 0:
+            assert _done(events).get("cache_hit") is not True, "首问应实时生成"
+        else:
+            assert _done(events).get("cache_hit") is True, "二问应命中 scope=all 聚合缓存"
 
     db = SessionLocal()
     try:
-        for mid in msg_ids:
-            assert _log_count(db, mid) == 1, "两次都实时生成 -> 各记一条检索日志"
+        assert _log_count(db, msg_ids[0]) == 1, "首问实时生成 -> 记一条检索日志"
+        assert _log_count(db, msg_ids[1]) == 0, "二问命中缓存 -> 不再产生检索日志"
     finally:
         db.close()
-    # 只断言本用例拥有的键空间：全库问答的 Key 固定落在 qa:None: 前缀下。
-    # 扫全部 qa:* 会把环外因素算进来（并行跑的开发服务、上一轮未过期的缓存都是合法数据），
-    # 那种写法在全量跑时必红、单跑时绿，属于伪断言。
-    assert not redis_client.keys("qa:None:*"), "全库问答（kb_id=None）不得写缓存"
 
 
 # ---------------- 4. 具体库会话走缓存 ----------------

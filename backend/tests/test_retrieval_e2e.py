@@ -26,7 +26,7 @@ from app.core.config import PROJECT_ROOT, settings
 from app.core.database import SessionLocal, engine
 from app.core.redis import redis_client
 from app.main import app
-from app.models import KnowledgeBase
+from app.models import Document, DocumentChunk, KnowledgeBase
 from app.services.ingestion.storage import remove_kb_dir
 from app.services.retrieval import index_status
 from app.services.retrieval.bm25_retriever import clear_bm25_index
@@ -156,6 +156,20 @@ def _upload(auth_header: dict, kb_id: int, text: str = DOC_TEXT, filename: str =
     return up.json()["id"]
 
 
+def _child_chunk_count(kb_id: int) -> int:
+    """统计该知识库的 child chunk 数（父子双层 P0-1：仅 child 建向量）。"""
+    db = SessionLocal()
+    try:
+        return (
+            db.query(DocumentChunk)
+            .join(Document, DocumentChunk.document_id == Document.id)
+            .filter(Document.kb_id == kb_id, DocumentChunk.chunk_type == "child")
+            .count()
+        )
+    finally:
+        db.close()
+
+
 def test_end_to_end_upload_index_retrieve(auth_header, test_collection):
     """主闭环：上传 -> 自动建库 -> Dense 检索命中 Self-Attention -> 记录延迟基线。"""
     kb_id = _new_kb(auth_header)
@@ -165,14 +179,16 @@ def test_end_to_end_upload_index_retrieve(auth_header, test_collection):
         doc_id = _upload(auth_header, kb_id)
         index_ms = (time.perf_counter() - t0) * 1000
 
-        # 2) 建库结果核验：状态 completed、向量数 == chunk 数
+        # 2) 建库结果核验：状态 completed、向量数 == child chunk 数（双层仅 child 建向量）
         body = client.get(f"/api/documents/{doc_id}", headers=auth_header).json()
         assert body["status"] == "completed", body
         assert body["index_status"]["state"] == "completed", body
         chunk_count = body["chunk_count"]
         assert chunk_count >= 4, body  # 四章至少 4 个 chunk
+        child_count = _child_chunk_count(kb_id)
+        assert child_count > 0
         qsvc = QdrantService(collection=test_collection)
-        assert qsvc.count() == chunk_count
+        assert qsvc.count() == child_count
 
         # 3) Dense 检索 "Self-Attention"，计时
         retriever = DenseRetriever(qdrant=qsvc)

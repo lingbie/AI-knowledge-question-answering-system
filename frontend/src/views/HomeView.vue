@@ -8,6 +8,7 @@
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { conversationApi, kbApi } from '@/api'
 import { streamChat } from '@/api/sse'
 import { useAuthStore } from '@/stores/auth'
@@ -97,8 +98,8 @@ async function restoreConversation() {
 }
 
 function md(text) {
-  // 内容为本地 LLM 生成（源自自有资料），此处直接按 Markdown 渲染
-  return marked.parse(text || '')
+  // Markdown 渲染前用 DOMPurify 消毒，防止答案/用户消息中夹带的脚本与事件属性造成 XSS
+  return DOMPurify.sanitize(marked.parse(text || ''))
 }
 
 function citeTitle(c, i) {
@@ -247,8 +248,8 @@ onMounted(async () => {
       <div class="tb-left">
         <el-icon><Collection /></el-icon>
         <span class="tb-label">知识库</span>
-        <el-select v-model="selectedKb" placeholder="全部知识库" style="width: 220px" :disabled="streaming" @change="onKbChange">
-          <el-option :value="ALL_KB" label="全部知识库（不限定）" />
+        <el-select v-model="selectedKb" placeholder="全部公共知识库" style="width: 220px" :disabled="streaming" @change="onKbChange">
+          <el-option :value="ALL_KB" label="全部公共知识库（不限定）" />
           <el-option v-for="k in kbs" :key="k.id" :value="k.id" :label="`${k.name}（${k.document_count} 文档）`" />
         </el-select>
       </div>

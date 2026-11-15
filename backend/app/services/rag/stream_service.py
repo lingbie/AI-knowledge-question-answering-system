@@ -27,12 +27,14 @@ from typing import Iterator
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.dependencies import get_public_kb_ids
 from app.services.llm.siliconflow_service import LLMService
 from app.services.rag.citation_service import build_citations
 from app.services.rag.rag_service import (
     _resolve_doc_names,
     build_context,
     build_rag_messages,
+    expand_to_parents,
 )
 from app.services.rag.refusal import REFUSAL_TEXT, is_refusal_answer, should_hard_refuse
 from app.services.rerank.reranker_service import RerankerService
@@ -52,7 +54,7 @@ def _ev(event: str, data) -> dict:
 
 def answer_stream(
     query: str,
-    kb_id: int | None = None,
+    kb_id: int | list[int] | None = None,
     *,
     db: Session | None = None,
     llm: LLMService | None = None,
@@ -63,6 +65,8 @@ def answer_stream(
 ) -> Iterator[dict]:
     """RAG 流式答案生成：yield {"event", "data"} 序列（status/token/citations/done）。
 
+    kb_id：知识库范围（多租户加分项 6）。int=单库；list[int]=多库；None=「全部知识库」，
+    db 非空时自动收敛为公共库范围（私有库不召回）。
     message_id 非空且 db 非空时，将本次检索各阶段结果落 retrieval_logs（关联该 assistant 消息）。
     """
     query = (query or "").strip()
@@ -72,10 +76,17 @@ def answer_stream(
         yield _ev("done", {"refused": True, "reason": "empty_query", "evidence_count": 0})
         return
 
-    # 阶段一：检索
+    # 多租户（加分项 6）：「全部知识库」模式收敛为公共库范围，私有库内容不参与跨库召回
+    if kb_id is None and db is not None:
+        kb_id = get_public_kb_ids(db)
+        logger.info("SSE「全部知识库」检索收敛为公共库范围 %s", kb_id)
+
+    # 阶段一：检索（流式默认跳过 Query 改写：改写是检索前的串行 LLM 调用，直接抬高
+    # 首 token 延迟；QUERY_REWRITE_STREAM_ENABLED=True 可恢复，见 config.py 注释）
     yield _ev("status", {"stage": "retrieving", "message": "正在检索知识库…"})
     retrieval = retrieve(
-        query, kb_id, dense_retriever=dense_retriever, reranker=reranker, top_n=top_n
+        query, kb_id, dense_retriever=dense_retriever, reranker=reranker, top_n=top_n,
+        rewrite=settings.QUERY_REWRITE_STREAM_ENABLED,
     )
     chunks = retrieval.chunks
     # 检索日志（与 generate_answer 同序：拒答判定之前记录，拒答的检索过程同样可分析）
@@ -110,7 +121,10 @@ def answer_stream(
         })
         return
 
-    # 证据就绪：解析文档名 + 构造引用（供 citations 事件）
+    # 证据就绪：父子双层（P0-1）先由命中的 Child 扩展到 Parent 组装证据
+    # （无 Parent 的存量命中透传；检索日志已按 Child 层落库，评价口径不变）
+    # 再解析文档名 + 构造引用（供 citations 事件，页码/章节/片段随 Parent）
+    chunks = expand_to_parents(db, chunks)
     doc_names = _resolve_doc_names(db, chunks)
     citations = build_citations(chunks, doc_names)
 

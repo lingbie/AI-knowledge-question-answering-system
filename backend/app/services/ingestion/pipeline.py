@@ -47,7 +47,11 @@ def process_document(document_id: int, operator_id: int | None = None) -> None:
             return
 
         chunks = run_chunking(db, doc)
-        logger.info("文档切分完成 document_id=%s，chunk 数=%d", document_id, len(chunks))
+        n_parent = sum(1 for c in chunks if c.chunk_type == "parent")
+        n_child = len(chunks) - n_parent
+        logger.info(
+            "文档切分完成 document_id=%s，parent=%d / child=%d", document_id, n_parent, n_child
+        )
 
         db.refresh(doc)
         kb_id = doc.kb_id
@@ -69,7 +73,7 @@ def process_document(document_id: int, operator_id: int | None = None) -> None:
                 db,
                 kb_id,
                 action="document_add",
-                detail=f"新增文档「{filename}」：切片 {len(chunks)} 条，BM25 索引 {bm25_n} 条",
+                detail=f"新增文档「{filename}」：切片 {n_parent} 父块 / {n_child} 子块，BM25 索引 {bm25_n} 条",
                 operator_id=operator_id,
                 document_id=document_id,
             )

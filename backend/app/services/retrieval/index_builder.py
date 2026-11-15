@@ -18,6 +18,7 @@ import uuid
 
 from qdrant_client.models import PointStruct
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.models import Document, DocumentChunk
 from app.services.retrieval.embedding import MAX_BATCH_SIZE, EmbeddingService
@@ -57,11 +58,12 @@ def _encode_safely(
 
 
 def _build_payload(chunk: DocumentChunk, kb_id: int) -> dict:
-    """构造 Qdrant point 的 payload。"""
+    """构造 Qdrant point 的 payload（chunk_type=parent 不建向量，parent_chunk_id 供追溯）。"""
     return {
         "kb_id": kb_id,
         "document_id": chunk.document_id,
         "chunk_id": chunk.id,
+        "parent_chunk_id": chunk.parent_chunk_id,
         "chunk_no": chunk.chunk_no,
         "page_no": chunk.page_no,
         "section_title": chunk.section_title,
@@ -77,8 +79,10 @@ def index_document_chunks(
     embedding: EmbeddingService | None = None,
     qdrant: QdrantService | None = None,
 ) -> int:
-    """对单个文档的全部 chunk 建向量索引，返回写入的向量数。
+    """对单个文档的全部 child chunk 建向量索引，返回写入的向量数。
 
+    - 父子双层（P0-1）：仅 chunk_type=child 参与向量建库，parent 不编码不写 Qdrant
+      （存量单层 chunk 迁移后均为 child，行为与单层时代一致）
     - reindex=True：先删除该文档旧向量并清空 vector_point_id，再全部重建
     - 编码走 batch（EmbeddingService 内部按 <=32 自动分批，顺序与输入一致）
     - 单条编码失败只跳过该 chunk，不中断整文档建库
@@ -94,7 +98,10 @@ def index_document_chunks(
 
     chunks = (
         db.query(DocumentChunk)
-        .filter(DocumentChunk.document_id == document_id)
+        .filter(
+            DocumentChunk.document_id == document_id,
+            DocumentChunk.chunk_type == "child",
+        )
         .order_by(DocumentChunk.chunk_no)
         .all()
     )
@@ -114,6 +121,14 @@ def index_document_chunks(
 
     # 批量编码（失败降级逐条、仍失败则置 None 跳过）
     vectors = _encode_safely(embedding, [c.content for c in chunks])
+
+    # 编码耗时较长（外部 API），期间文档可能已被用户删除（级联清 chunks）：
+    # 绕过会话缓存重查一次，文档已不存在则放弃写入，避免孤儿向量与 StaleDataError
+    if db.query(Document.id).filter(Document.id == document_id).first() is None:
+        db.rollback()
+        logger.warning("文档建库期间已被删除，跳过向量写入 document_id=%s", document_id)
+        return 0
+
     pairs = [(c, vec) for c, vec in zip(chunks, vectors) if vec is not None]
     skipped = len(chunks) - len(pairs)
     if skipped:
@@ -133,8 +148,15 @@ def index_document_chunks(
     ]
     written = qdrant.upsert_vectors(points) if points else 0
 
-    # 回填 vector_point_id
-    db.commit()
+    # 回填 vector_point_id（文档若在 upsert 后、提交前被删除，chunk 行已不存在，
+    # 提交会抛 StaleDataError：回滚放弃回填即可，upsert 的少量向量会被删除接口的
+    # delete_by_document_id 兜底清掉）
+    try:
+        db.commit()
+    except StaleDataError:
+        db.rollback()
+        logger.warning("回填 vector_point_id 时文档已被删除，放弃回填 document_id=%s", document_id)
+        return 0
     logger.info("文档建库完成 document_id=%s，写入向量=%d", document_id, written)
     return written
 

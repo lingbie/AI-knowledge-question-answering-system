@@ -6,11 +6,14 @@
 // - 重建向量索引 + 状态展示
 // - 处理状态轮询（每 3 秒）：文档 pending/processing、重建 pending/indexing 时自动刷新
 // - 归属权限：后端按当前用户下发 manageable，非创建者且非管理员只读（隐藏上传/删除/重建入口）
+// - 多租户可见性（加分项 6）：公共库全员可读并参与「全部公共知识库」检索；私有库仅创建者与管理员可见。
+//   列表/详情展示 公共/私有 徽标；仅管理员建库时可选择 public（普通用户传 public 会被服务端收敛为 private）
 // - 版本历史：展示 kb_version_logs 流水（谁在何时因何把库从 vN 推到 vN+1），仅可追溯、不支持回滚
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/api/request'
 import { kbApi, docApi } from '@/api'
+import { useAuthStore } from '@/stores/auth'
 
 const DOC_ACTIVE = ['pending', 'processing'] // 需继续轮询的文档状态
 const REINDEX_ACTIVE = ['pending', 'indexing'] // 需继续轮询的重建状态
@@ -26,7 +29,17 @@ const versionsLoading = ref(false)
 
 const createVisible = ref(false)
 const creating = ref(false)
-const createForm = reactive({ name: '', description: '' })
+const createForm = reactive({ name: '', description: '', visibility: 'private' })
+const auth = useAuthStore()
+const isAdmin = computed(() => auth.isAdmin)
+
+const VIS_TEXT = { public: '公共', private: '私有' }
+function visText(v) {
+  return VIS_TEXT[v] || v || '公共'
+}
+function visType(v) {
+  return v === 'public' ? 'success' : 'warning'
+}
 
 let docTimer = null
 let reindexTimer = null
@@ -177,6 +190,7 @@ function fmtTime(s) {
 function openCreate() {
   createForm.name = ''
   createForm.description = ''
+  createForm.visibility = 'private' // 安全默认：私有（仅管理员可建公共库）
   createVisible.value = true
 }
 
@@ -187,7 +201,11 @@ async function submitCreate() {
   }
   creating.value = true
   try {
-    const kb = await kbApi.create({ name: createForm.name.trim(), description: createForm.description })
+    const kb = await kbApi.create({
+      name: createForm.name.trim(),
+      description: createForm.description,
+      visibility: createForm.visibility,
+    })
     ElMessage.success('知识库已创建')
     createVisible.value = false
     await loadKbs()
@@ -347,6 +365,7 @@ onBeforeUnmount(clearTimers)
             </el-button>
           </div>
           <div class="kb-meta">
+            <el-tag :type="visType(k.visibility)" size="small" effect="light">{{ visText(k.visibility) }}</el-tag>
             <el-icon><Document /></el-icon>
             <span>{{ k.document_count }} 文档</span>
             <el-divider direction="vertical" />
@@ -362,7 +381,12 @@ onBeforeUnmount(clearTimers)
       <template v-if="selectedKb">
         <div class="detail-head">
           <div class="dh-title">
-            <h2>{{ selectedKb.name }}</h2>
+            <h2>
+              {{ selectedKb.name }}
+              <el-tag :type="visType(selectedKb.visibility)" size="small" effect="light" class="dh-vis">
+                {{ visText(selectedKb.visibility) }}
+              </el-tag>
+            </h2>
             <p v-if="selectedKb.description" class="dh-desc">{{ selectedKb.description }}</p>
           </div>
           <div class="dh-actions">
@@ -489,6 +513,14 @@ onBeforeUnmount(clearTimers)
         <el-form-item label="描述">
           <el-input v-model="createForm.description" type="textarea" :rows="2" maxlength="500" show-word-limit />
         </el-form-item>
+        <el-form-item label="可见性">
+          <!-- 多租户（加分项 6）：普通用户恒为私有；仅管理员可选公共库 -->
+          <el-radio-group v-if="isAdmin" v-model="createForm.visibility">
+            <el-radio value="private">私有（仅自己与管理员可见）</el-radio>
+            <el-radio value="public">公共（所有登录用户可检索）</el-radio>
+          </el-radio-group>
+          <span v-else class="vis-hint">私有（仅你本人与管理员可见）</span>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
@@ -586,6 +618,14 @@ onBeforeUnmount(clearTimers)
 .dh-title h2 {
   margin: 0;
   font-size: 18px;
+}
+.dh-vis {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.vis-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .dh-desc {
   margin: 6px 0 0;

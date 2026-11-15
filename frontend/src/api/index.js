@@ -3,7 +3,10 @@ import request from './request'
 // ========== 认证相关（后端 Week 2 实现） ==========
 export const authApi = {
   // POST /api/auth/login  { username, password } -> { access_token, token_type, user }
+  // username 字段兼容手机号：11 位手机号优先按 phone 登录（多租户加分项 6）
   login: (data) => request.post('/api/auth/login', data),
+  // POST /api/auth/register { phone, username, password } -> 注册并直接签发 JWT（角色恒为 student）
+  register: (data) => request.post('/api/auth/register', data),
   // GET /api/auth/me -> 当前登录用户信息
   me: () => request.get('/api/auth/me'),
 }

@@ -8,8 +8,10 @@
 - RAG Prompt 模板：system 定义回答规则（只基于证据 / 引用格式 / 拒答），user 拼装 Context + 问题
 - Context 组装：Top-N 证据编号 + 文档名/页码/章节元信息 + 正文；文档名由 document_id 查 MySQL 解析
   （Qdrant payload 与 BM25 meta 均只存 document_id，不含 filename，故引用需回表解析文档名）
-- 单层 Chunk：本项目 document_chunks 未实现父子双层（无 parent_chunk_id），Context 直接用命中的
-  child chunk 正文（P0-1 父子 Chunk 为加分项，未落地，见 Day 9 切分决策）
+- 父子双层 Chunk（加分项 P0-1，已落地）：检索/打分/日志保持在 Child 层口径；答案生成前经
+  expand_to_parents 由命中的 Child 回查 Parent，用 Parent 正文组装 Context（同 Parent 多 Child
+  命中去重，保留最高分），引用卡片的页码/章节/片段随 Parent；存量单层 chunk（parent_chunk_id
+  为 NULL）原样透传，行为与单层时代一致
 - 两层拒答（Day 29，见 refusal.py）：硬拒答=无证据或精排成功但 top_score<阈值时短路（不调 LLM）；
   生成后后处理检测模型输出的拒答标志（软拒答）置 refused=True。阈值取保守低值且 degraded=True 时不套用
 - generate_answer 编排全链路，返回结构化 AnswerResult（答案 + 证据 + 文档名 + 分数 + 延迟 + Token），
@@ -24,7 +26,8 @@ from dataclasses import dataclass, field
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import Document
+from app.core.dependencies import get_public_kb_ids
+from app.models import Document, DocumentChunk
 from app.services.llm.siliconflow_service import LLMService
 from app.services.rag.refusal import (
     REFUSAL_TEXT,
@@ -91,6 +94,78 @@ def _resolve_doc_names(db: Session | None, chunks: list[RetrievedChunk]) -> dict
     return {int(rid): name for rid, name in rows}
 
 
+def expand_to_parents(
+    db: Session | None, chunks: list[RetrievedChunk]
+) -> list[RetrievedChunk]:
+    """Child -> Parent 上下文扩展（加分项 P0-1）。
+
+    - 检索命中的是 Child（小粒度、匹配准），答案上下文换用 Parent（大粒度、信息全）：
+      按 parent_chunk_id 回查 Parent，用其 content/page_no/section_title 组装证据
+    - 无 Parent 的命中（存量单层 chunk / 回表失败的兜底）原样透传
+    - 同一 Parent 的多个 Child 命中去重，保留分最高者（chunks 已按分数降序，首见即最高），
+      避免重复上下文挤占证据位
+    - 返回新列表且不修改入参：retrieval.chunks（Child 层）供检索日志/评价脚本保持原口径
+    - chunk_id/score/source/kb_id/document_id/point_id 保持 Child 口径，可追溯召回来源
+    """
+    if db is None or not chunks:
+        return list(chunks)
+
+    child_ids = [c.chunk_id for c in chunks if c.chunk_id is not None]
+    if not child_ids:
+        return list(chunks)
+
+    try:
+        children = (
+            db.query(DocumentChunk)
+            .filter(DocumentChunk.id.in_(child_ids))
+            .all()
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("Child 回表失败，跳过 Parent 扩展", exc_info=True)
+        return list(chunks)
+    child_map = {c.id: c for c in children}
+
+    parent_ids = {
+        c.parent_chunk_id for c in children if c.parent_chunk_id is not None
+    }
+    parent_map: dict[int, DocumentChunk] = {}
+    if parent_ids:
+        try:
+            rows = db.query(DocumentChunk).filter(DocumentChunk.id.in_(list(parent_ids))).all()
+            parent_map = {p.id: p for p in rows}
+        except Exception:  # noqa: BLE001
+            logger.warning("Parent 回表失败，跳过 Parent 扩展", exc_info=True)
+            return list(chunks)
+
+    expanded: list[RetrievedChunk] = []
+    seen_keys: set[int] = set()  # parent id（无 parent 时为 child 自己的 id 的负值占位）
+    for c in chunks:
+        child = child_map.get(c.chunk_id)
+        parent = parent_map.get(child.parent_chunk_id) if child and child.parent_chunk_id else None
+        key = parent.id if parent is not None else -(c.chunk_id or 0)
+        if key in seen_keys:
+            continue  # 同一 Parent 的重复命中，保留首见（分最高）
+        seen_keys.add(key)
+        if parent is None:
+            expanded.append(c)
+            continue
+        expanded.append(
+            RetrievedChunk(
+                chunk_id=c.chunk_id,
+                score=c.score,
+                content=parent.content,
+                kb_id=c.kb_id,
+                document_id=c.document_id,
+                chunk_no=c.chunk_no,
+                page_no=parent.page_no,
+                section_title=parent.section_title,
+                point_id=c.point_id,
+                source=c.source,
+            )
+        )
+    return expanded
+
+
 def build_context(chunks: list[RetrievedChunk], doc_names: dict[int, str] | None = None) -> str:
     """把 Top-N 证据按相关性顺序（chunks 已按分数降序）格式化为 Context 文本。
 
@@ -131,7 +206,7 @@ _default_llm = LLMService()
 
 def generate_answer(
     query: str,
-    kb_id: int | None = None,
+    kb_id: int | list[int] | None = None,
     *,
     db: Session | None = None,
     llm: LLMService | None = None,
@@ -143,6 +218,8 @@ def generate_answer(
     """RAG 答案生成：检索 Top-N 证据 -> 组装 Context -> RAG Prompt -> DeepSeek-V3 生成。
 
     - db 非空时回表解析文档名用于引用；llm / dense_retriever / reranker 可注入（测试隔离）
+    - kb_id：知识库范围（多租户加分项 6）。int=单库；list[int]=多库；None=「全部知识库」，
+      db 非空时自动收敛为公共库范围（私有库不召回，防止跨租户泄漏）
     - 空 query 或检索无证据：短路返回拒答，不调用 LLM（省生成开销、避免无依据幻觉）
     - message_id 非空且 db 非空：将本次检索的各阶段结果落 retrieval_logs（Day 30 问答流程关联 assistant 消息）
     - 返回 AnswerResult，含答案 + 证据 + 分数 + 分段延迟 + Token，供 Day 28-30 复用
@@ -150,6 +227,11 @@ def generate_answer(
     query = (query or "").strip()
     if not query:
         return AnswerResult(answer=REFUSAL_TEXT, refused=True)
+
+    # 多租户（加分项 6）：「全部知识库」模式收敛为公共库范围，私有库内容不参与跨库召回
+    if kb_id is None and db is not None:
+        kb_id = get_public_kb_ids(db)
+        logger.info("「全部知识库」检索收敛为公共库范围 %s", kb_id)
 
     # 阶段 1-4：四阶段检索拿 Top-N 证据（复用 Day 22 管道，含 Reranker 降级）
     retrieval: RetrievalResult = retrieve(
@@ -180,6 +262,8 @@ def generate_answer(
         )
 
     # 组装 Context（回表解析文档名）+ RAG Prompt -> 调用 LLM 生成
+    # 父子双层（P0-1）：先由命中的 Child 扩展到 Parent 组装上下文（无 Parent 的存量命中透传）
+    chunks = expand_to_parents(db, chunks)
     doc_names = _resolve_doc_names(db, chunks)
     context = build_context(chunks, doc_names)
     messages = build_rag_messages(query, context)
