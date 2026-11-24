@@ -93,3 +93,67 @@ def rewrite_query(
         return original, latency_ms
     logger.info("Query 改写完成 latency=%.0fms %r -> %r", latency_ms, original, rewritten)
     return rewritten, latency_ms
+
+
+# 多轮追问改写 Prompt：把带指代的追问还原成独立查询（语义补全），而不是回答它
+_CONTEXT_REWRITE_SYSTEM = (
+    "你是检索查询改写器。请结合【对话历史】，把用户的最新追问改写为一条可以独立检索的查询。要求：\n"
+    "1. 把「它 / 这个 / 上述方法 / 该算法」等指代替换为历史中明确的对象，补全省略的主语\n"
+    "2. 保留最新问题的全部关键概念；只输出查询，不要回答问题，不要添加历史之外的新概念\n"
+    "3. 只输出改写后的查询文本本身：一行、无引号、无解释、无前后缀"
+)
+
+# 参与改写的历史条数与其单条截断长度（追问一般只需上一轮问答）
+_CONTEXT_TURNS = 4
+_CONTEXT_MSG_CHARS = 300
+
+
+def contextualize_query(
+    query: str,
+    history: list[dict],
+    *,
+    llm: LLMService | None = None,
+) -> tuple[str, float]:
+    """多轮追问改写：结合历史把「它的复杂度是多少」补全为可独立检索的查询。
+
+    返回 (检索查询, 改写延迟 ms)：
+    - 无历史 / 空 query / 超长 query：原样返回（延迟 0），首轮问答零额外开销
+    - 只改写**检索**用的 query；生成仍用用户原话 + 历史（见 rag_service.build_rag_messages）
+    - 异常或输出无效（空 / 超长 / 清洗后为空）一律回退原始 query，链路不中断
+    """
+    original = (query or "").strip()
+    if not history or not original or len(original) > _MAX_INPUT_LEN:
+        return original, 0.0
+
+    lines = []
+    for m in history[-_CONTEXT_TURNS:]:
+        role = "用户" if m.get("role") == "user" else "助手"
+        lines.append(f"{role}：{(m.get('content') or '')[: _CONTEXT_MSG_CHARS]}")
+    prompt = (
+        "【对话历史】\n" + "\n".join(lines) +
+        f"\n\n【最新问题】\n{original}\n\n请输出可独立检索的查询。"
+    )
+
+    svc = llm or _get_llm()
+    t0 = time.perf_counter()
+    try:
+        resp = svc.chat(
+            prompt,
+            system=_CONTEXT_REWRITE_SYSTEM,
+            temperature=settings.QUERY_REWRITE_TEMPERATURE,
+            max_tokens=settings.QUERY_REWRITE_MAX_TOKENS,
+        )
+    except LLMError:
+        logger.warning("追问改写失败，回退原始 query: %r", original, exc_info=True)
+        return original, (time.perf_counter() - t0) * 1000
+    latency_ms = (time.perf_counter() - t0) * 1000
+
+    lines_out = (resp.content or "").strip().splitlines()
+    rewritten = lines_out[0].strip() if lines_out else ""
+    rewritten = _CLEAN_RE.sub("", _PREFIX_RE.sub("", rewritten)).strip()
+    if not rewritten or len(rewritten) > _MAX_REWRITE_LEN:
+        logger.warning("追问改写输出无效（空或超长 %d 字），回退原始 query: %r",
+                       len(rewritten), original)
+        return original, latency_ms
+    logger.info("追问改写完成 latency=%.0fms %r -> %r", latency_ms, original, rewritten)
+    return rewritten, latency_ms

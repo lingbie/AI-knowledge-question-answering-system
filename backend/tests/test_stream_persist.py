@@ -27,7 +27,9 @@ from app.core.security import create_access_token, hash_password
 from app.main import app
 from app.models import Conversation, KnowledgeBase, Message, RetrievalLog, User
 from app.services.chat import chat_service
+from app.services.llm.siliconflow_service import LLMResponse
 from app.services.rag import qa_cache, stream_service
+from app.services.retrieval import query_rewriter
 from app.services.retrieval.dense_retriever import RetrievedChunk
 from app.services.retrieval.retrieval_pipeline import RetrievalResult
 
@@ -80,16 +82,31 @@ class _FakeStreamLLM:
     def __init__(self, pieces, raise_after=None):
         self._pieces = pieces
         self._raise_after = raise_after
+        self.messages = None  # 记录最近一次收到的 Prompt（多轮上下文断言用）
 
     def stream(self, messages):
+        self.messages = messages
         for i, p in enumerate(self._pieces):
             if self._raise_after is not None and i == self._raise_after:
                 raise RuntimeError("上游连接中断")
             yield p
 
 
-def _patch_stream(monkeypatch, result=None, pieces=None, raise_after=None):
-    """替换 answer_stream 用到的检索 / 文档名解析 / 默认 LLM（模块级名字，运行时读取）。"""
+class _FakeRewriteLLM:
+    """伪造追问改写 LLM：固定输出独立检索查询，并记录收到的 Prompt。"""
+
+    def __init__(self, content="自注意力机制的计算复杂度"):
+        self.content = content
+        self.prompts: list = []
+
+    def chat(self, messages, **kwargs):
+        self.prompts.append(messages)
+        return LLMResponse(content=self.content, model="fake-rewrite")
+
+
+def _patch_stream(monkeypatch, result=None, pieces=None, raise_after=None, llm=None,
+                  rewriter=None):
+    """替换 answer_stream 用到的检索 / 文档名解析 / 默认 LLM / 追问改写 LLM（模块级名字）。"""
     monkeypatch.setattr(
         stream_service, "retrieve",
         lambda q, kb=None, **kw: result or _rr([_chunk(1)]),
@@ -100,8 +117,9 @@ def _patch_stream(monkeypatch, result=None, pieces=None, raise_after=None):
     )
     monkeypatch.setattr(
         stream_service, "_default_llm",
-        _FakeStreamLLM(pieces or ["答案第一段。", "答案第二段。"], raise_after),
+        llm or _FakeStreamLLM(pieces or ["答案第一段。", "答案第二段。"], raise_after),
     )
+    monkeypatch.setattr(query_rewriter, "_llm", rewriter or _FakeRewriteLLM())
 
 
 # ---------------- SSE 调用与结果解析 ----------------
@@ -259,6 +277,80 @@ def test_second_ask_reuses_conversation(monkeypatch, reap, clean_qa):
         db.close()
 
 
+# ---------------- 2b. 多轮上下文 ----------------
+
+@requires_mysql
+def test_followup_injects_history_into_prompt(monkeypatch, reap, clean_qa):
+    """续问：历史注入生成 Prompt，且检索 query 先经历史改写为独立查询（不再直接用原话）。"""
+    fake = _FakeStreamLLM(["自注意力用 QKV 加权求和。"])
+    fake_rw = _FakeRewriteLLM()
+    seen: list[str] = []
+    _patch_stream(monkeypatch, llm=fake, rewriter=fake_rw)
+    # 覆盖检索桩：记录实际用于检索的 query
+    monkeypatch.setattr(
+        stream_service, "retrieve",
+        lambda q, kb=None, **kw: (seen.append(q) or _rr([_chunk(1)])),
+    )
+    header = _login()
+    q1 = f"什么是自注意力机制 {uuid.uuid4().hex[:8]}"
+    q2 = "它的计算复杂度是多少"
+
+    conv_id = _meta(_sse({"query": q1, "kb_id": None}, header))["conversation_id"]
+    reap["conv"].append(conv_id)
+    assert [m["role"] for m in fake.messages] == ["system", "user"], "首问不带历史"
+    assert seen == [q1] and not fake_rw.prompts, "首问不触发追问改写"
+
+    _sse({"query": q2, "conversation_id": conv_id}, header)
+    msgs = fake.messages
+    assert [m["role"] for m in msgs] == ["system", "user", "assistant", "user"]
+    assert q1 in msgs[1]["content"]
+    assert "自注意力用 QKV 加权求和。" in msgs[2]["content"]
+    assert q2 in msgs[3]["content"]
+    # 检索用改写后的独立查询；改写 Prompt 里带上了上一轮问答
+    assert seen[-1] == "自注意力机制的计算复杂度"
+    assert q1 in fake_rw.prompts[0]
+
+
+def test_recent_history_trims_by_limit_and_budget():
+    """_recent_history：倒序取最近 limit 条 -> 按字符预算从新到旧保留 -> 翻回时间正序。"""
+    from app.models import Message as M
+
+    class _FakeDB:
+        def __init__(self, rows):
+            self.rows, self.n = rows, None
+
+        def query(self, *a, **k):
+            return self
+
+        def filter(self, *a, **k):
+            return self
+
+        def order_by(self, *a, **k):
+            return self
+
+        def limit(self, n):
+            self.n = n
+            return self
+
+        def all(self):
+            return self.rows[: self.n]
+
+    rows = [
+        M(id=5, conversation_id=1, role="assistant", content="A5"),
+        M(id=4, conversation_id=1, role="user", content="U4"),
+        M(id=3, conversation_id=1, role="assistant", content="A3"),
+        M(id=2, conversation_id=1, role="user", content="U2"),
+    ]
+    assert chat_service._recent_history(_FakeDB(rows), 1, limit=3, char_budget=100) == [
+        {"role": "assistant", "content": "A3"},
+        {"role": "user", "content": "U4"},
+        {"role": "assistant", "content": "A5"},
+    ]
+    assert chat_service._recent_history(_FakeDB(rows), 1, limit=10, char_budget=3) == [
+        {"role": "assistant", "content": "A5"},
+    ], "预算放不下第二条时只保留最新一条"
+
+
 # ---------------- 3. 全库会话走公共库聚合缓存 ----------------
 
 @requires_mysql
@@ -316,6 +408,7 @@ def test_kb_session_hits_cache_on_second_ask(monkeypatch, reap, clean_qa):
     e1 = _sse({"query": q, "kb_id": kb_id, "conversation_id": conv_id}, header)
     assert _done(e1).get("cache_hit") is not True
 
+    # 同会话再次提问会带多轮历史（只读缓存、不回写），缓存命中行为与首问一致
     e2 = _sse({"query": q, "kb_id": kb_id, "conversation_id": conv_id}, header)
     assert _done(e2).get("cache_hit") is True, "第二次应命中缓存"
     assert _tokens(e2) == "缓存答案。"

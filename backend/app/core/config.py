@@ -104,6 +104,12 @@ class Settings(BaseSettings):
     # 论文对比实验（QUERY_REWRITE_ENABLED）不受影响。置 True 可恢复流式改写。
     QUERY_REWRITE_STREAM_ENABLED: bool = False
 
+    # ---------- 多轮上下文 ----------
+    # 追问时把本会话最近 N 条消息（user/assistant 交替）拼进 RAG Prompt，让模型理解指代与省略；
+    # 检索仍只用当前问题（历史不参与召回，避免噪声），历史按字符预算从新到旧截断防 Prompt 膨胀。
+    MAX_HISTORY_MESSAGES: int = 6
+    MAX_HISTORY_CHARS: int = 2000
+
     # ---------- 拒答（Day 29 两层拒答） ----------
     # 硬拒答阈值：仅当 Reranker 精排成功(degraded=False)时，top_score 低于此值直接拒答、不调 LLM。
     # 依据 50 条评价集正式标定（data/eval/eval_day38_analysis.md，2026-11-10）：

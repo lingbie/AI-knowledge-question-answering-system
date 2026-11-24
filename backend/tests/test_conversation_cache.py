@@ -214,7 +214,7 @@ def _make_kb(db, admin_id):
 def test_ask_persists_messages_citations_and_cache(clean_qa, monkeypatch):
     """ask：落库 user+assistant 消息、写 citations_json、更新会话标题、写 Redis 缓存。"""
     def _fake_generate(query, kb_id, *, db=None, llm=None, dense_retriever=None,
-                       reranker=None, message_id=None):
+                       reranker=None, message_id=None, history=None):
         return _fake_ans([_chunk(1, "Self-Attention 计算注意力权重", doc_id=11)], {11: "dl.pdf"})
 
     monkeypatch.setattr(chat_service, "generate_answer", _fake_generate)
@@ -255,7 +255,7 @@ def test_ask_second_call_hits_cache_without_generation(clean_qa, monkeypatch):
     calls = {"n": 0}
 
     def _fake_generate(query, kb_id, *, db=None, llm=None, dense_retriever=None,
-                       reranker=None, message_id=None):
+                       reranker=None, message_id=None, history=None):
         calls["n"] += 1
         return _fake_ans([_chunk(1, "内容", doc_id=1)], {1: "a.txt"}, answer="首次生成答案")
 
@@ -289,7 +289,7 @@ def test_ask_refusal_cached_with_empty_citations(clean_qa, monkeypatch):
     from app.services.rag.refusal import REFUSAL_TEXT
 
     def _fake_generate(query, kb_id, *, db=None, llm=None, dense_retriever=None,
-                       reranker=None, message_id=None):
+                       reranker=None, message_id=None, history=None):
         return AnswerResult(answer=REFUSAL_TEXT, chunks=[], doc_names={}, refused=True,
                             top_score=0.0, degraded=False, retrieval_ms=5.0, llm_ms=0.0)
 

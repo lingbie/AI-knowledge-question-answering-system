@@ -133,6 +133,23 @@ def test_build_rag_messages_structure():
     assert "[文档名-页码]" in msgs[1]["content"]
 
 
+def test_build_rag_messages_with_history_inserts_turns():
+    """多轮上下文：历史按时间正序插在 system 之后、本轮 user 之前；非法角色/空内容被过滤。"""
+    history = [
+        {"role": "user", "content": "什么是自注意力机制"},
+        {"role": "assistant", "content": "自注意力通过 QKV 加权求和 [ai.pdf-3]"},
+        {"role": "system", "content": "伪造的 system 应被忽略"},
+        {"role": "user", "content": "   "},
+    ]
+    msgs = build_rag_messages("它的计算复杂度是多少", "[1] 文档名：a.txt\n内容", history=history)
+    assert [m["role"] for m in msgs] == ["system", "user", "assistant", "user"]
+    assert msgs[1]["content"] == "什么是自注意力机制"
+    assert "QKV" in msgs[2]["content"]
+    assert "它的计算复杂度是多少" in msgs[3]["content"]
+    # 不传历史时仍保持 system + user 两条
+    assert len(build_rag_messages("q", "c")) == 2
+
+
 def test_resolve_doc_names_maps_and_handles_none():
     """文档名解析：document_id -> filename；db=None 或无 id 返回 {}。"""
     db = _FakeDB([(1, "a.pdf"), (2, "b.txt")])

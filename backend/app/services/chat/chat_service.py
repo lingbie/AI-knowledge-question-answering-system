@@ -14,6 +14,7 @@ from collections.abc import Iterator
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.dependencies import get_public_kb_ids
 from app.models import Conversation, KnowledgeBase, Message
 from app.services.llm.siliconflow_service import LLMService
@@ -92,6 +93,42 @@ def _scope(db: Session, kb_id: int | None) -> tuple[int | str, int, int | list[i
     return "all", agg, public_ids
 
 
+def _recent_history(
+    db: Session,
+    conversation_id: int,
+    *,
+    limit: int | None = None,
+    char_budget: int | None = None,
+) -> list[dict]:
+    """读取本会话最近若干条历史消息（不含本轮问题），供多轮上下文注入 Prompt。
+
+    - 先按 id 倒序取最近 limit 条，再从新到旧按字符预算累计（放不下就丢弃更早的整条），
+      最后翻转为时间正序；避免历史无限增长把 Prompt / Token 成本放大
+    - 空内容消息（占位或中断遗留）跳过，保证 user/assistant 语义完整
+    """
+    limit = limit or settings.MAX_HISTORY_MESSAGES
+    budget = char_budget or settings.MAX_HISTORY_CHARS
+    rows = (
+        db.query(Message)
+        .filter(Message.conversation_id == conversation_id)
+        .order_by(Message.id.desc())
+        .limit(limit)
+        .all()
+    )
+    picked: list[Message] = []
+    used = 0
+    for m in rows:
+        content = (m.content or "").strip()
+        if not content:
+            continue
+        if used + len(content) > budget:
+            break
+        picked.append(m)
+        used += len(content)
+    picked.reverse()
+    return [{"role": m.role, "content": (m.content or "").strip()} for m in picked]
+
+
 def ask(
     db: Session,
     conversation: Conversation,
@@ -116,11 +153,15 @@ def ask(
     if first and (conversation.title or DEFAULT_TITLE) == DEFAULT_TITLE:
         conversation.title = query[:200] or DEFAULT_TITLE
 
+    # 多轮上下文：在写入本轮消息之前取近期历史（追问的指代/省略靠它补齐）
+    history = _recent_history(db, conversation.id)
+
     user_msg = Message(conversation_id=conversation.id, role="user", content=query)
     db.add(user_msg)
     db.commit()
     db.refresh(user_msg)
 
+    # 缓存 key 只含 query：带历史生成的答案不一定适用于其他会话，故只读不写（防跨会话串答）
     cached = qa_cache.get(query, scope, scope_version)
     if cached is not None:
         citations = cached.get("citations") or []
@@ -155,7 +196,7 @@ def ask(
 
     ans: AnswerResult = generate_answer(
         query, kb_ids, db=db, llm=llm, dense_retriever=dense_retriever,
-        reranker=reranker, message_id=a_msg.id,
+        reranker=reranker, message_id=a_msg.id, history=history,
     )
     citations = build_citations(ans.chunks, ans.doc_names)
     a_msg.content = ans.answer
@@ -164,13 +205,14 @@ def ask(
     db.commit()
     db.refresh(a_msg)
 
-    qa_cache.set(query, scope, scope_version, {
-        "answer": ans.answer,
-        "citations": citations,
-        "refused": ans.refused,
-        "top_score": ans.top_score,
-        "degraded": ans.degraded,
-    })
+    if not history:
+        qa_cache.set(query, scope, scope_version, {
+            "answer": ans.answer,
+            "citations": citations,
+            "refused": ans.refused,
+            "top_score": ans.top_score,
+            "degraded": ans.degraded,
+        })
 
     return {
         "conversation_id": conversation.id,
@@ -217,6 +259,9 @@ def ask_stream(
         conversation.title = query[:200] or DEFAULT_TITLE
         db.commit()
 
+    # 多轮上下文：在写入本轮消息之前取近期历史（追问的指代/省略靠它补齐）
+    history = _recent_history(db, conversation.id)
+
     # 用户消息与占位 assistant 消息一次提交（少一次 DB 往返，meta 事件更早发出）
     user_msg = Message(conversation_id=conversation.id, role="user", content=query)
     db.add(user_msg)
@@ -244,7 +289,8 @@ def ask_stream(
         llm_ms = done.get("llm_ms")
         a_msg.latency_ms = int(round(llm_ms)) if llm_ms else None
         db.commit()
-        if cache and scope is not None and answer and not done.get("error"):
+        # 缓存 key 只含 query：带历史生成的答案不一定适用于其他会话，故只读不写（防跨会话串答）
+        if cache and scope is not None and answer and not history and not done.get("error"):
             qa_cache.set(query, scope, scope_version, {
                 "answer": answer,
                 "citations": citations,
@@ -286,7 +332,7 @@ def ask_stream(
 
         for ev in answer_stream(
             query, kb_ids, db=db, llm=llm, dense_retriever=dense_retriever,
-            reranker=reranker, top_n=top_n, message_id=a_msg.id,
+            reranker=reranker, top_n=top_n, message_id=a_msg.id, history=history,
         ):
             etype, data = ev["event"], ev["data"]
             if etype == "token":

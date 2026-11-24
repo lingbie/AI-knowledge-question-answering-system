@@ -40,6 +40,7 @@ from app.services.rag.refusal import REFUSAL_TEXT, is_refusal_answer, should_har
 from app.services.rerank.reranker_service import RerankerService
 from app.services.retrieval.dense_retriever import DenseRetriever
 from app.services.retrieval.retrieval_logger import log_retrieval
+from app.services.retrieval.query_rewriter import contextualize_query
 from app.services.retrieval.retrieval_pipeline import retrieve
 
 logger = logging.getLogger(__name__)
@@ -62,12 +63,14 @@ def answer_stream(
     reranker: RerankerService | None = None,
     top_n: int | None = None,
     message_id: int | None = None,
+    history: list[dict] | None = None,
 ) -> Iterator[dict]:
     """RAG 流式答案生成：yield {"event", "data"} 序列（status/token/citations/done）。
 
     kb_id：知识库范围（多租户加分项 6）。int=单库；list[int]=多库；None=「全部知识库」，
     db 非空时自动收敛为公共库范围（私有库不召回）。
     message_id 非空且 db 非空时，将本次检索各阶段结果落 retrieval_logs（关联该 assistant 消息）。
+    history：多轮上下文（[{"role","content"}]，不含本轮问题），仅注入 Prompt；检索仍只用 query。
     """
     query = (query or "").strip()
     if not query:
@@ -83,16 +86,22 @@ def answer_stream(
 
     # 阶段一：检索（流式默认跳过 Query 改写：改写是检索前的串行 LLM 调用，直接抬高
     # 首 token 延迟；QUERY_REWRITE_STREAM_ENABLED=True 可恢复，见 config.py 注释）
+    # 追问例外：多轮带指代的原话直接检索必然跑偏，必须先用历史改写为独立查询（多一次
+    # LLM 往返，仅发生在追问，首轮零开销）；生成仍用用户原话 + 历史。
     yield _ev("status", {"stage": "retrieving", "message": "正在检索知识库…"})
+    search_query = query
+    if history:
+        search_query, ctx_ms = contextualize_query(query, history, llm=llm)
+        logger.info("SSE 追问改写 query=%r -> %r (%.0fms)", query, search_query, ctx_ms)
     retrieval = retrieve(
-        query, kb_id, dense_retriever=dense_retriever, reranker=reranker, top_n=top_n,
-        rewrite=settings.QUERY_REWRITE_STREAM_ENABLED,
+        search_query, kb_id, dense_retriever=dense_retriever, reranker=reranker, top_n=top_n,
+        rewrite=(not history) and settings.QUERY_REWRITE_STREAM_ENABLED,
     )
     chunks = retrieval.chunks
     # 检索日志（与 generate_answer 同序：拒答判定之前记录，拒答的检索过程同样可分析）
     if message_id is not None and db is not None:
         try:
-            log_retrieval(db, message_id=message_id, query=query, result=retrieval)
+            log_retrieval(db, message_id=message_id, query=search_query, result=retrieval)
         except Exception:  # noqa: BLE001 - 日志失败不阻断问答
             logger.warning("SSE 检索日志写入失败 message_id=%s", message_id, exc_info=True)
     yield _ev("status", {
@@ -131,7 +140,7 @@ def answer_stream(
     # 阶段二：流式生成
     yield _ev("status", {"stage": "generating", "message": "正在生成答案…"})
     context = build_context(chunks, doc_names)
-    messages = build_rag_messages(query, context)
+    messages = build_rag_messages(query, context, history=history)
     svc = llm or _default_llm
 
     parts: list[str] = []

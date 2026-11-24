@@ -37,6 +37,7 @@ from app.services.rag.refusal import (
 from app.services.rerank.reranker_service import RerankerService
 from app.services.retrieval.dense_retriever import DenseRetriever, RetrievedChunk
 from app.services.retrieval.retrieval_logger import log_retrieval
+from app.services.retrieval.query_rewriter import contextualize_query
 from app.services.retrieval.retrieval_pipeline import RetrievalResult, retrieve
 
 logger = logging.getLogger(__name__)
@@ -188,17 +189,27 @@ def build_context(chunks: list[RetrievedChunk], doc_names: dict[int, str] | None
     return "\n\n".join(blocks)
 
 
-def build_rag_messages(query: str, context: str) -> list[dict]:
-    """组装 RAG 对话消息：system 回答规则 + user（参考资料 + 问题 + 作答要求）。"""
+def build_rag_messages(
+    query: str, context: str, history: list[dict] | None = None
+) -> list[dict]:
+    """组装 RAG 对话消息：system 回答规则 +（可选）多轮历史 + user（参考资料 + 问题 + 作答要求）。
+
+    history 为 [{"role": "user"|"assistant", "content": str}]，按时间正序插在 system 之后，
+    让模型能解析「它/这个/上面提到」等指代；检索仍只用当前 query，历史仅进 Prompt。
+    """
     user = (
         f"【参考资料】\n{context}\n\n"
         f"【问题】\n{query}\n\n"
         "请严格依据上述参考资料回答问题，并按 [文档名-页码] 格式标注引用；资料不足则按规定拒答。"
     )
-    return [
-        {"role": "system", "content": RAG_SYSTEM_PROMPT},
-        {"role": "user", "content": user},
-    ]
+    messages = [{"role": "system", "content": RAG_SYSTEM_PROMPT}]
+    for m in history or []:
+        role = m.get("role")
+        content = (m.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            messages.append({"role": role, "content": content})
+    messages.append({"role": "user", "content": user})
+    return messages
 
 
 _default_llm = LLMService()
@@ -214,6 +225,7 @@ def generate_answer(
     reranker: RerankerService | None = None,
     top_n: int | None = None,
     message_id: int | None = None,
+    history: list[dict] | None = None,
 ) -> AnswerResult:
     """RAG 答案生成：检索 Top-N 证据 -> 组装 Context -> RAG Prompt -> DeepSeek-V3 生成。
 
@@ -222,6 +234,7 @@ def generate_answer(
       db 非空时自动收敛为公共库范围（私有库不召回，防止跨租户泄漏）
     - 空 query 或检索无证据：短路返回拒答，不调用 LLM（省生成开销、避免无依据幻觉）
     - message_id 非空且 db 非空：将本次检索的各阶段结果落 retrieval_logs（Day 30 问答流程关联 assistant 消息）
+    - history：多轮上下文（[{"role","content"}]，不含本轮问题），仅注入 Prompt；检索仍只用 query
     - 返回 AnswerResult，含答案 + 证据 + 分数 + 分段延迟 + Token，供 Day 28-30 复用
     """
     query = (query or "").strip()
@@ -234,14 +247,20 @@ def generate_answer(
         logger.info("「全部知识库」检索收敛为公共库范围 %s", kb_id)
 
     # 阶段 1-4：四阶段检索拿 Top-N 证据（复用 Day 22 管道，含 Reranker 降级）
+    # 多轮追问：原话常含指代（"它/这个方法"），直接检索必然跑偏 -> 先结合历史改写为独立
+    # 检索查询；生成仍用用户原话 + 历史。改写后不再叠加常规 Query 改写（已是精确查询）。
+    search_query = query
+    if history:
+        search_query, _ = contextualize_query(query, history, llm=llm)
     retrieval: RetrievalResult = retrieve(
-        query, kb_id, dense_retriever=dense_retriever, reranker=reranker, top_n=top_n
+        search_query, kb_id, dense_retriever=dense_retriever, reranker=reranker, top_n=top_n,
+        rewrite=(not history) and settings.QUERY_REWRITE_ENABLED,
     )
 
     # Day 30：可选将本次检索的各阶段结果落 retrieval_logs（关联 assistant message_id）；日志失败不阻断问答
     if message_id is not None and db is not None:
         try:
-            log_retrieval(db, message_id=message_id, query=query, result=retrieval)
+            log_retrieval(db, message_id=message_id, query=search_query, result=retrieval)
         except Exception:  # noqa: BLE001
             logger.warning("检索日志写入失败 message_id=%s", message_id, exc_info=True)
 
@@ -266,7 +285,7 @@ def generate_answer(
     chunks = expand_to_parents(db, chunks)
     doc_names = _resolve_doc_names(db, chunks)
     context = build_context(chunks, doc_names)
-    messages = build_rag_messages(query, context)
+    messages = build_rag_messages(query, context, history=history)
     svc = llm or _default_llm
     resp = svc.chat(messages)
 

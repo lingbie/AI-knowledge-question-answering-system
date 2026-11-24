@@ -9,7 +9,7 @@ import pytest
 
 from app.core.config import settings
 from app.services.llm.siliconflow_service import LLMError, LLMResponse
-from app.services.retrieval.query_rewriter import rewrite_query
+from app.services.retrieval.query_rewriter import contextualize_query, rewrite_query
 
 
 class MockLLM:
@@ -111,3 +111,40 @@ def test_default_follows_settings(monkeypatch):
     monkeypatch.setattr(settings, "QUERY_REWRITE_ENABLED", True)
     q2, _ = rewrite_query("什么是 RRF", llm=MockLLM("RRF 倒数排名融合的原理"), enabled=None)
     assert q2 == "RRF 倒数排名融合的原理"
+
+
+# ---------------- 多轮追问改写（contextualize_query）----------------
+
+HISTORY = [
+    {"role": "user", "content": "Transformer 的自注意力机制是什么"},
+    {"role": "assistant", "content": "自注意力用 QKV 加权求和……"},
+]
+
+
+def test_contextualize_no_history_passthrough():
+    """首问无历史：不改写、不调 LLM、零额外延迟。"""
+    llm = MockLLM("不应被调用")
+    q, ms = contextualize_query(" 什么是自注意力 ", [], llm=llm)
+    assert q == "什么是自注意力" and ms == 0.0
+    assert llm.calls == []
+
+
+def test_contextualize_resolves_reference():
+    """追问改写：Prompt 带上历史与本轮问题，输出独立检索查询。"""
+    llm = MockLLM("自注意力机制的计算复杂度")
+    q, ms = contextualize_query("它的计算复杂度是多少", HISTORY, llm=llm)
+    assert q == "自注意力机制的计算复杂度"
+    assert ms > 0
+    call = llm.calls[0]
+    assert "Transformer 的自注意力机制是什么" in call["messages"]
+    assert "它的计算复杂度是多少" in call["messages"]
+    assert "改写器" in call["system"]
+
+
+def test_contextualize_error_and_empty_fallback():
+    """LLM 异常 / 空输出：回退原始 query，链路不中断。"""
+    original = "那它有什么缺点"
+    q, ms = contextualize_query(original, HISTORY, llm=MockLLM(error=True))
+    assert q == original and ms >= 0
+    q2, _ = contextualize_query(original, HISTORY, llm=MockLLM("   "))
+    assert q2 == original
