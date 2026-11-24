@@ -1,14 +1,14 @@
 # 基于混合检索与重排序的知识问答系统
 
-**BM25 + Dense 双路召回 → RRF 融合 → Cross-Encoder 精排 → 证据约束生成 → 页码级引用与拒答**
+**Query 改写 → BM25 + Dense 双路召回 → RRF 融合 → Cross-Encoder 精排 → 父子 Chunk 回填 → 证据约束生成 → 页码级引用与拒答**
 
-面向专业文档（课程讲义、技术手册、扫描版教材）的检索增强问答系统。覆盖文档入库、混合检索、重排序、RAG 生成、引用溯源、拒答兜底、会话与缓存、权限与版本流水的完整链路，前后端分离，SSE 流式输出。
+面向专业文档（课程讲义、技术手册、扫描版教材）的检索增强问答系统。覆盖文档入库、父子双层切分、混合检索、Query 改写、重排序、RAG 生成、多轮上下文、引用溯源、两层拒答、会话与缓存、权限与版本流水的完整链路，前后端分离，SSE 流式输出，并配有检索层与答案层的离线评价脚本。
 
 <div align="center">
 
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776ab)
 ![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883)
-![Tests](https://img.shields.io/badge/tests-302%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-367%20passed-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
@@ -17,50 +17,98 @@
 
 ## 目录
 
-[核心链路](#核心链路) · [实测效果](#实测效果) · [功能一览](#功能一览) · [技术栈](#技术栈) · [快速开始](#快速开始) · [扫描版教材入库](#扫描版教材入库vlm-ocr) · [API 一览](#api-一览) · [SSE 事件协议](#sse-事件协议) · [关键配置](#关键配置) · [项目结构](#项目结构) · [数据模型](#数据模型) · [测试](#测试) · [设计取舍](#设计取舍) · [当前状态与路线图](#当前状态与路线图) · [许可证](#许可证)
+[核心链路](#核心链路) · [实测效果](#实测效果) · [答案层评价与多模型对比](#答案层评价与多模型对比) · [功能一览](#功能一览) · [技术栈](#技术栈) · [快速开始](#快速开始) · [扫描版教材入库](#扫描版教材入库vlm-ocr) · [API 一览](#api-一览) · [SSE 事件协议](#sse-事件协议) · [关键配置](#关键配置) · [项目结构](#项目结构) · [数据模型](#数据模型) · [测试](#测试) · [设计取舍](#设计取舍) · [当前状态与路线图](#当前状态与路线图) · [许可证](#许可证)
 
 ---
 
 ## 核心链路
 
 ```
-用户提问
+用户提问（续问时可带会话历史）
+  ├─ 追问改写                 有历史时把「它 / 上述方法」补全为可独立检索的查询（失败回退原话）
   ├─ BM25 关键词召回 (Top-20)    jieba 分词 + 领域术语词典 + 停用词表
   └─ Dense 语义召回 (Top-20)     bge-large-zh-v1.5 + Qdrant (1024 维 / Cosine)
          ↓
      RRF 排名融合 (k=60, Top-M=15)
          ↓
-     Cross-Encoder 精排 (bge-reranker-v2-m3, Top-N=5)
+     Cross-Encoder 精排 (bge-reranker-v2-m3, Top-N=5；候选按 Parent 去重)
          ↓
      硬拒答判定：无证据 / top_score 过低 → 不调 LLM 直接拒答
          ↓
-     证据组装（文档名 / 页码 / 章节）
+     证据组装：Child 命中 → 回填同 Parent 正文（文档名 / 页码 / 章节）+ 近 6 条历史注入 Prompt
          ↓
-     DeepSeek-V3 生成（逐段流式） → 软拒答检测 → 引用 + SSE 事件
+     生成（默认 DeepSeek-V3，可换 Qwen / GLM） → 逐段流式 → 软拒答检测 → 引用 + SSE 事件
 ```
 
-链路上有三条独立的降级路径，任何一环失效都不会中断问答：
+链路上有四条独立的降级路径，任何一环失效都不会中断问答：
 
+- **Query 改写失败**（异常 / 超时 / 输出跑偏）→ 回退原始 query，检索链路不中断；首轮无历史时根本不调用改写
 - **Reranker 不可用** → 检索管道标记 `degraded`，退化为 RRF Top-N 顺序，且此时**不再套用相关度阈值**（两种分数量纲不同）
 - **Embedding 单条超限** → 批量请求被拒时自动降为逐条编码，只丢弃确认无法编码的片段，不让整篇文档入库失败
 - **流式生成中断**（网络异常 / 客户端断开）→ 已生成的部分照常回填落库，绝不遗留空消息
 
 ## 实测效果
 
-10 章专业语料、10 条 query（精确术语类 / 语义改写类 / 组合检索类），Top-5 口径：
+50 条评价集（精确术语 / 语义改写 / 组合检索 / 跨Chunk / 无答案 各 10 条），12 个教材知识库；双层切分下仅 Child 建索引，命中后回填 Parent。40 条有答案 query 的排序口径：
 
-| 方案 | Hit@5 | MRR | 平均延迟 |
-|---|---|---|---|
-| BM25 单路 | 9/10 | 0.85 | 3.7 ms |
-| Dense 单路 | 10/10 | 0.92 | 133.8 ms |
-| Hybrid + RRF | 10/10 | 0.92 | 97.3 ms（双路并行） |
-| **Hybrid + RRF + Reranker** | 10/10 | **1.00** | 端到端 ~470 ms（精排 ~300 ms） |
+| 方案 | Hit@5 | GoldRecall@5 | MRR@10 | 平均检索延迟 |
+|---|---|---|---|---|
+| A 仅 BM25 | 65.0% | 43.6% | 0.4817 | 30.5 ms |
+| B 仅 Dense | 82.5% | 53.3% | 0.5956 | 160.6 ms |
+| C Hybrid + RRF | 80.0% | 53.7% | 0.5679 | 137.0 ms |
+| **D + Reranker** | 77.5% | 45.5% | **0.6738** | 1.81 s（P95 2.57 s；正常约 0.3 s，均值受外部 API 波动影响） |
 
-最能说明问题的一条语义改写 query：「怎么让计算机判断两句话表达的意思是否接近」，答案段落里没有任何字面词——BM25 **未命中** → Dense 排 **第 5** → RRF 融合后仍第 5 → **Reranker 提到第 1**。MRR 0.92 → 1.00 的增益全部来自精排这一步。
+读数：
 
-调参结论（同样有数据支撑）：Reranker 输入候选数 Top-M 在 5/10/15/20 下指标全部饱和，延迟随候选数上升，取 **15** 平衡召回充分性与延迟；最终证据数 Top-N 取 **5**。
+- Dense 单路显著强于 BM25（Hit@5 82.5% vs 65.0%），语义改写类是共同短板（A 30% / B 50% / D 40%），这正是引入 Query 改写的动机
+- Reranker 是排序增益的主要来源：MRR@10 0.5679 → 0.6738（+18.6%）；D 的 Hit@5 / GoldRecall 低于 C 属预期——精排以单块相关性为目标，多 gold 的跨 Chunk 覆盖会下降
+- 10 query 试点里最典型的一条语义改写 query：「怎么让计算机判断两句话表达的意思是否接近」，答案段落无任何字面词——BM25 未命中 → Dense 第 5 → RRF 仍第 5 → Reranker 提到第 1
 
-复现：`cd backend && python scripts/hybrid_eval.py`、`python scripts/rerank_eval.py`。原始数据与完整分析见 [`data/eval/`](data/eval)。
+端到端与流式（20 query 抽样，串行口径）：
+
+| 指标 | 数值 |
+|---|---|
+| 端到端延迟 平均 / P50 / P95 | 10.9 s / 10.4 s / 18.4 s |
+| 其中 LLM 生成 / 检索 | 8.5 s / 2.3 s（Query 改写 1.7 s + 精排 0.3 s） |
+| 流式 TTFT 优化前 → 后 | 3.20 s → **1.76 s**（P95 3.94 s → 2.09 s） |
+
+TTFT 的收益来自把 Query 改写移出流式链路（非流式仍保留）：检索段 1.90 s → 0.47 s。
+
+复现（cwd=backend）：
+
+```bash
+python scripts/run_evaluation.py                  # 检索层：A/B/C/D 四方案
+python scripts/run_evaluation.py --rewrite        # 检索层：Query 改写前后对比
+python scripts/run_answer_eval.py --generate      # 答案层：跑 50 条，导出判定模板
+python scripts/run_answer_eval.py --score         # 答案层：汇总已填分数的 CSV
+python scripts/run_answer_eval.py --compare       # 多模型：汇总各模型 *_score.json
+python scripts/run_performance.py                 # 端到端延迟 + 5 并发
+python scripts/measure_ttft.py --label optimized  # 流式首 token 延迟
+```
+
+原始数据与完整分析见 [`data/eval/`](data/eval)。
+
+## 答案层评价与多模型对比
+
+检索指标只说明「找没找到证据」，不说明「答案对不对」。为此用同源 50 条评价集跑完整链路（检索 → 拒答 → 生成 → 引用），按统一口径逐条判定：
+
+- `answer_score`：1 = 与 gold 语义一致 / 0.5 = 部分正确（遗漏或多余但不矛盾）/ 0 = 错误
+- `citation_score`：1 = 引用支撑答案（文档与页码正确）/ 0 = 错位、缺失或无引用
+- 无答案类只看是否正确拒答；端到端正确率把「答对」与「正确拒答」合并计分
+
+同一评价集、同一检索链路（Rerank 固定），只替换生成模型：
+
+| 模型 | 答案正确率 | 引用准确率 | 误拒率 | 正确拒答率 | 端到端正确率 | 中位 / P95 延迟 |
+|---|---|---|---|---|---|---|
+| DeepSeek-V3 | 96.2% | 100% | 0.0% | 100% | 97.0% | 9.25 / 18.81 s |
+| Qwen2.5-72B-Instruct | 97.5% | 100% | 2.5% | 100% | 98.0% | 8.32 / 17.63 s |
+| GLM-4.5-Air | 95.0% | 92.1% | 5.0% | 100% | 96.0% | 11.89 / 21.00 s |
+
+结论：
+
+- 三个模型答案正确率与拒答能力接近（95.0%~97.5%，无答案类均 100% 正确拒答），生成模型不是当前主要瓶颈
+- GLM 的差距集中在引用：3 条把引用写成「文档1」「[1] [2]」等占位/不规范格式，引用准确率降至 92.1%
+- 共同短板是「有资料却判无答案」的误拒（Qwen 1 条、GLM 2 条、DeepSeek 0 条）与跨 Chunk 多证据类；后续优先改检索与 Context 组装，而不是换更大的生成模型
 
 ## 功能一览
 
@@ -69,20 +117,24 @@
 - PDF / TXT / Markdown 三类入口，`ALLOWED_FILE_TYPES` 可控白名单；SHA256 同库去重（重复返回 409）
 - PDF 按字号判定标题层级并保留页码；Markdown 还原 `<!-- PAGE:n -->` 页码标记与标题层级，保护 ``` 代码围栏、丢弃跨页重复的纸质页眉
 - 清洗页眉页脚 / 异常字符 / 冗余空白；切分按「标题边界强制断块 + token 预算贪心聚合 + 相邻重叠」，token 口径与 Embedding 发送端统一，切片不会在发送前被截断
+- 父子双层切分（Parent 768 / Child 256 token）：仅 Child 建向量与 BM25 索引，命中后经 `parent_chunk_id` 回填同 Parent 正文作为生成上下文
 - 入库经 `BackgroundTasks` 异步执行，BM25 索引先于向量建库，进度可查（`/api/kb/{id}/reindex/status`）
 
 **检索与重排序**
 
 - BM25：`rank_bm25` + jieba + 自定义领域术语词典（`data/processed/ai_terms.txt`）与停用词表（175 词）
 - Dense：Qdrant 1024 维 Cosine，payload 携带 `kb_id / document_id / chunk_no` 做库级过滤
+- Query 改写：口语化问题先改写为规范术语查询（非流式默认开启；流式默认关闭以压低 TTFT），改写失败自动回退原话
+- 精排候选按 Parent 去重：同一父块的多个 Child 只保留 RRF 名次最高的一个，恢复 Reranker 区分度
 - RRF 融合与 Cross-Encoder 精排分阶段记录延迟，逐次落 `retrieval_logs` 供离线分析
 
 **问答生成**
 
 - 证据约束 Prompt（资料不足按规定拒答），答案逐 token 流式
+- 多轮上下文：带历史追问时注入近 6 条消息（上限 2000 字），并用 LLM 把「它 / 上述方法」补全为可独立检索的查询；首轮零额外开销
 - 引用溯源到片段级：文档名 / 页码 / 章节标题 / 片段预览 / 相关度分数，可经 API 独立取回
 - 两层拒答：生成前按证据与分数硬拒（省一次生成开销），生成后按拒答标志软兜底
-- QA 缓存 `qa:{kb_id}:{kb_version}:{sha256(query)}`，知识库版本递增使旧 key 自然失效；全库问答（不限定知识库）失效域跨库，**一律不缓存**
+- QA 缓存 `qa:{kb_id}:{kb_version}:{sha256(query)}`，知识库版本递增使旧 key 自然失效；全库问答以 `scope=all` + 公共库版本之和为缓存维度（任一公共库变更即整体失效）；带历史生成的答案只读不写缓存（key 只含 query，防跨会话串答）
 
 **会话与治理**
 
@@ -107,15 +159,16 @@
 | 向量数据库 | Qdrant（1024 维 / Cosine） |
 | Embedding | `BAAI/bge-large-zh-v1.5` |
 | Reranker | `BAAI/bge-reranker-v2-m3`（Cross-Encoder） |
-| 生成模型 | `deepseek-ai/DeepSeek-V3` |
+| 生成模型 | 默认 `deepseek-ai/DeepSeek-V3`；对比 `Qwen/Qwen2.5-72B-Instruct` / `zai-org/GLM-4.5-Air` |
 | 扫描版 OCR | `Qwen/Qwen3-VL-30B-A3B-Instruct`（逐页转带页码标记的 Markdown） |
 | 关键词检索 | rank_bm25 + jieba + 自定义术语词典 |
 | 排名融合 | RRF（k=60，Top-M=15） |
 | 通信 | RESTful + SSE（sse-starlette） |
 | 模型接入 | 硅基流动 OpenAI 兼容 API（`LLM_BASE_URL` 可换任何兼容端点） |
 | 部署 | Docker Compose（MySQL / Redis / Qdrant）+ Nginx（示例待补） |
+| 离线评测 | 检索层四方案 / 答案层人工判定 / 多模型对比 / 端到端性能 / 流式 TTFT |
 
-> 四个模型全部走 OpenAI 兼容 API，无需本地 GPU、无需下载权重。换自建 vLLM / Ollama 只需改 `LLM_BASE_URL` 与三个模型名。
+> 四个模型全部走 OpenAI 兼容 API，无需本地 GPU、无需下载权重。换自建 vLLM / Ollama 只需改 `LLM_BASE_URL` 与对应模型名。
 
 ## 快速开始
 
@@ -241,9 +294,13 @@ $env:PYTHONPATH="."
 | `LLM_BASE_URL` / `LLM_MODEL` | `https://api.siliconflow.cn/v1` / `deepseek-ai/DeepSeek-V3` | 换成任意 OpenAI 兼容端点 |
 | `EMBEDDING_MODEL` / `RERANKER_MODEL` | `BAAI/bge-large-zh-v1.5` / `BAAI/bge-reranker-v2-m3` | 换 Embedding 模型必须同步改 `EMBEDDING_DIM` 并重建索引 |
 | `BM25_TOP_K` / `DENSE_TOP_K` / `RRF_K` / `RRF_TOP_M` / `RERANK_TOP_N` | 20 / 20 / 60 / 15 / 5 | 检索链路参数，取值依据见上文实测 |
-| `REFUSAL_TOP_SCORE_THRESHOLD` | 0.01 | 硬拒答阈值，**仅在精排成功时生效**；语义改写类正确检索的分数可能低至 0.011，故取保守低值 |
+| `RERANK_PARENT_DEDUP` | true | 精排候选按 Parent 去重（同一父块只保留名次最高的 Child） |
+| `REFUSAL_TOP_SCORE_THRESHOLD` | 0.117（config 兜底 0.25） | 硬拒答阈值，**仅在精排成功时生效**；双层结构下按无答案类分数分布重新标定 |
+| `QUERY_REWRITE_ENABLED` / `QUERY_REWRITE_STREAM_ENABLED` | true / false | 非流式改写开、流式改写关（优先 TTFT）；两种失败都回退原话 |
+| `MAX_HISTORY_MESSAGES` / `MAX_HISTORY_CHARS` | 6 / 2000 | 多轮上下文注入上限（按字符预算从新到旧截断） |
 | `QA_CACHE_ENABLED` / `QA_CACHE_TTL_SECONDS` | true / 3600 | QA 缓存开关与 TTL |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | 384 / 64 | 切片 token 预算与重叠 |
+| `PARENT_CHUNK_SIZE` / `CHILD_CHUNK_SIZE` | 768 / 256 | 父子双层切分粒度（Parent 供生成，Child 供检索） |
 | `MAX_UPLOAD_SIZE_MB` / `ALLOWED_FILE_TYPES` | 50 / `pdf,txt,md` | 上传限制 |
 | `VLM_OCR_MODEL` / `VLM_OCR_WORKERS` / `VLM_OCR_DPI` | `Qwen/Qwen3-VL-30B-A3B-Instruct` / 5 / 200 | 扫描版入库 |
 | `CORS_ORIGINS` | `http://localhost:5174,...` | 逗号分隔 |
@@ -261,15 +318,15 @@ $env:PYTHONPATH="."
 │   │   ├── models/           # SQLAlchemy 模型
 │   │   ├── schemas/          # Pydantic 模型
 │   │   ├── services/
-│   │   │   ├── ingestion/    # 解析(PDF/TXT/MD) · 清洗 · 切分 · 流水线 · 存储 · 版本流水 · VLM OCR
-│   │   │   ├── retrieval/    # BM25 · Dense · RRF · Qdrant · Embedding · 建库 · 进度 · 检索日志
+│   │   │   ├── ingestion/    # 解析(PDF/TXT/MD) · 清洗 · 父子双层切分 · 流水线 · 存储 · 版本流水 · VLM OCR
+│   │   │   ├── retrieval/    # Query 改写 · BM25 · Dense · RRF · Qdrant · Embedding · 建库 · 进度 · 检索日志
 │   │   │   ├── rerank/       # Cross-Encoder 精排（含降级）
 │   │   │   ├── rag/          # 生成 · 流式 · 引用 · 拒答 · 缓存
 │   │   │   └── chat/         # 会话编排（落库 + 缓存 + 流式）
 │   │   └── utils/            # Token 估算（切分与发送共用口径）
 │   ├── alembic/versions/     # 迁移：初始表结构 / 会话 kb_id 可空 / 知识库 owner / 版本流水
-│   ├── scripts/              # init_admin · build_vector_index · hybrid_eval · rerank_eval · ocr_textbook · ocr_quality · load_kb · check_kb · fix_degenerate_chunks
-│   ├── tests/                # 302 个单元与集成测试
+│   ├── scripts/              # 评测：run_evaluation · run_answer_eval · run_performance · measure_ttft · run_functional_tests；工具：init_admin · build_vector_index · probe_retrieval_breakdown · ocr_textbook · ocr_quality · load_kb · check_kb · fix_degenerate_chunks
+│   ├── tests/                # 367 个单元与集成测试
 │   └── .env.example
 ├── frontend/
 │   └── src/{api,router,stores,styles,views}
@@ -277,7 +334,7 @@ $env:PYTHONPATH="."
 │   ├── raw/                  # 上传的原始文档（不入库）
 │   ├── ocr/                  # VLM OCR 产物（不入库）
 │   ├── processed/            # 术语词典 / 停用词表入库，.pkl 索引不入库
-│   └── eval/                 # 检索对照实验数据与分析
+│   └── eval/                 # 检索层 / 答案层 / 多模型 / 性能 / TTFT 评测数据与分析
 ├── deploy/
 │   ├── docker-compose.yml    # MySQL + Redis + Qdrant
 │   └── mysql/init/           # 首次启动建库脚本
@@ -292,7 +349,7 @@ $env:PYTHONPATH="."
 | `users` | 账号与角色 | `role ∈ {student, admin}`、`status ∈ {active, disabled}`、bcrypt 哈希 |
 | `knowledge_bases` | 知识库 | `owner_id`（归属，NULL 为无主库仅管理员可管）、`version`（缓存失效与流水定位） |
 | `documents` | 文档元信息 | `hash`（同库去重）、`status ∈ {pending, processing, completed, failed}` |
-| `document_chunks` | 检索最小单元 | `page_no` / `section_title`（引用溯源）、`chunk_hash`、`vector_point_id`（关联 Qdrant） |
+| `document_chunks` | 检索最小单元 | `parent_chunk_id`（双层结构：Child 指向 Parent，Parent 不建索引）、`page_no` / `section_title`（引用溯源）、`chunk_hash`、`vector_point_id`（关联 Qdrant） |
 | `kb_version_logs` | 版本流水 | `action ∈ {create, document_add, document_delete, reindex}`、`prev_version → version`、`operator_id`、`detail` |
 | `conversations` / `messages` | 会话与问答 | `kb_id` 可为 NULL（全库会话）；消息带 `citations_json`、`latency_ms` |
 | `retrieval_logs` | 逐次检索快照 | `retriever_type ∈ {bm25, dense, hybrid, hybrid_rerank}`、`results_json`、`latency_ms` |
@@ -305,9 +362,10 @@ $env:PYTHONPATH="."
 ```bash
 cd backend
 .\venv\Scripts\python.exe -m pytest tests -q      # Linux/macOS: python -m pytest tests -q
-# 当前：302 passed，约 2 分钟
+# 当前：367 passed（实测 252.78s，约 4 分 12 秒）
 ```
 
+- 接口级功能回归：`scripts/run_functional_tests.py` 对运行中的服务跑 43 项 HTTP 用例（25 项功能 + 18 项异常/安全），不依赖 pytest 环境
 - 依赖外部服务的用例通过 `skipif` 探测 MySQL / Redis / Qdrant / API Key，**缺环境自动跳过而不是报错**，CI 上无依赖也能跑纯单元部分
 - 需要外部服务的用例一律独占资源：独立 Qdrant collection、随机命名的知识库、只清理本次新增的 Redis key，用例之间不互相覆盖，也不碰开发者正在用的数据
 - 全链路 e2e 只把生成环节换成固定输出的假 LLM（检索、落库、缓存全走真实链路），避免大模型措辞波动把编排正确的链路误判为失败；真实生成的语义质量由拒答专项用例覆盖
@@ -317,9 +375,11 @@ cd backend
 几个「为什么不做」和「为什么这样做」，都是踩过坑之后的结论：
 
 - **版本流水不提供回滚。** 只记录变更事实与摘要，不保存历史 chunk 正文与向量副本。回滚需要为每个版本保留全套切片副本，存储成本随语料规模线性增长，收益却远低于「重建索引」这条已经够用的路径。
-- **全库问答不写缓存。** 失效域横跨多个知识库，单个 `kb.version` 无法表达「哪个库变了」，宁可不缓存也不返回陈旧答案；全库问答仍正常落库，只失去缓存加速。
+- **全库问答用聚合版本做缓存维度。** `scope=all` 时取全部公共库 `version` 之和，任一公共库变更即整体失效；宁可变更多次也不返回陈旧答案。带历史生成的答案只读不写缓存——key 只含 query，写进去会被其他会话误用。
 - **缓存 Key 必须含 `kb_id`。** 各知识库 version 都从 1 起，只用 version + query hash 会跨库碰撞。
-- **拒答阈值取保守低值，且 `degraded` 时不套用。** bge-reranker 的分数对字面重叠敏感，语义改写类正确检索排到第 1 时分数也可能只有 0.011；固定 0.3 会把正确检索全量误拒。降级后的 RRF 分与精排分量纲不同，混用阈值更是错上加错。
+- **拒答阈值按「无答案类」分布标定，且 `degraded` 时不套用。** 无答案类 120 个样本（10 query × 12 库）在 D 方案下的 top_score 分布为 p50=0.0146 / p75=0.0688 / p90=0.1979 / **max=0.7941**，与有答案组最低分 0.1496 **不可完全分离**（评测脚本判定 `separable: false`）。取 0.117 只能硬拒 83.3%（100/120），其余 16.7% 由生成后软拒答兜底——这正是两层拒答设计存在的意义，任何单阈值都做不到「彻底无关全挡住、有答案全放行」。降级后的 RRF 分与精排分量纲不同，混用阈值更是错上加错。
+- **检索用 Child、生成用 Parent，精排前按 Parent 去重。** 细粒度 Child 提升匹配精度，但同父块的多个 child 同时进精排会互相挤占 Top-N 名额。同一评价集上去重前后对比：MRR@10 **0.6492 → 0.6738（+3.8%）**、跨 Chunk 类 Hit@5 0.8 → 0.9；代价是 Hit@5 0.800 → 0.775、GoldRecall@5 0.5233 → 0.455（同父块的多个 gold 在去重后 Top-5 只能覆盖一个 child，部分属评价口径效应——生成时反正会回填整个父块）。净收益为正，但不是「无损」。
+- **流式链路默认不做 Query 改写。** 改写是检索前的一次串行 LLM 调用，实测把 TTFT 从 1.76 s 抬到 3.20 s；流式优先响应速度，改写只保留在非流式链路（`QUERY_REWRITE_STREAM_ENABLED` 可改回）。
 - **Token 估算口径全局唯一。** 切分器与 Embedding 发送端共用 `utils/tokens.estimate_tokens`，否则「切分时以为合规、发送时被 API 拒 400」会让整篇文档静默入库失败。符号密集的公式页是真实触发场景。
 - **BM25 索引先于向量建库。** 向量建库要调外部 API、可能失败或很慢，先把本地可用的稀疏索引建起来，任何时刻都能检索到内容。
 - **问答落库采用「先占位后回填」。** assistant 消息先插入拿到 `message_id`，检索日志才能关联到这条消息；流式中断时回填已生成部分，不遗留空消息。
@@ -327,15 +387,13 @@ cd backend
 
 ## 当前状态与路线图
 
-已具备：完整入库/检索/生成链路、SSE 流式、引用与拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、302 个测试、基础设施 Compose。
+已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本、367 个测试与 43 项接口级功能回归、基础设施 Compose。
 
 尚未完成（欢迎 Issue / PR）：
 
-- [ ] 50 条规模的评价集与四种方案（A 仅BM25 / B 仅Dense / C +RRF融合 / D +Reranker精排）的正式对比报告（现有为 10 query 对照实验）
 - [ ] 应用侧容器化与 Nginx 反向代理配置（当前 Compose 只覆盖 MySQL / Redis / Qdrant）
-- [ ] 基于「无答案类」query 分数分布标定拒答阈值
-- [ ] 检索失败案例自动归因
-- [ ] 父子 Chunk 双层结构与 Query 改写
+- [ ] 检索失败案例自动归因（当前靠人工查看 `retrieval_logs`）
+- [ ] 答案层评价集扩充与双人标注一致性校验（当前 50 条为单人判定）
 - [ ] 前端组件级测试与 CI 流水线
 
 ## 许可证
