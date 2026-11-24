@@ -32,6 +32,7 @@ const creating = ref(false)
 const createForm = reactive({ name: '', description: '', visibility: 'private' })
 const auth = useAuthStore()
 const isAdmin = computed(() => auth.isAdmin)
+const myName = computed(() => auth.username)
 
 const VIS_TEXT = { public: '公共', private: '私有' }
 function visText(v) {
@@ -366,6 +367,10 @@ onBeforeUnmount(clearTimers)
           </div>
           <div class="kb-meta">
             <el-tag :type="visType(k.visibility)" size="small" effect="light">{{ visText(k.visibility) }}</el-tag>
+            <!-- 创建者：非本人创建（admin 审计他人私有库 / 公共库作者）时展示，同名库靠它区分 -->
+            <span v-if="k.owner_username && k.owner_username !== myName" class="kb-owner">
+              @{{ k.owner_username }}
+            </span>
             <el-icon><Document /></el-icon>
             <span>{{ k.document_count }} 文档</span>
             <el-divider direction="vertical" />
@@ -386,6 +391,9 @@ onBeforeUnmount(clearTimers)
               <el-tag :type="visType(selectedKb.visibility)" size="small" effect="light" class="dh-vis">
                 {{ visText(selectedKb.visibility) }}
               </el-tag>
+              <span v-if="selectedKb.owner_username" class="dh-owner">
+                创建者：{{ selectedKb.owner_username }}
+              </span>
             </h2>
             <p v-if="selectedKb.description" class="dh-desc">{{ selectedKb.description }}</p>
           </div>
@@ -602,6 +610,18 @@ onBeforeUnmount(clearTimers)
   align-items: center;
   gap: 4px;
   font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.kb-owner {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dh-owner {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: normal;
   color: var(--el-text-color-secondary);
 }
 .kb-detail {

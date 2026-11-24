@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class KBCreate(BaseModel):
     """创建知识库请求体"""
-    name: str = Field(..., min_length=1, max_length=100, description="知识库名称，全局唯一")
+    name: str = Field(..., min_length=1, max_length=100, description="知识库名称（同一创建者内唯一）")
     description: str = Field(default="", max_length=500, description="描述")
     # 多租户可见性（加分项 6）：默认 private（安全默认）；public 仅管理员可建，
     # 普通用户传 public 会在服务端收敛为 private
@@ -24,6 +24,7 @@ class KBOut(BaseModel):
     name: str
     description: str
     owner_id: int | None = None
+    owner_username: str | None = None  # 创建者用户名（列表/详情展示；无主库为 None）
     version: int
     visibility: str = "public"
     status: str

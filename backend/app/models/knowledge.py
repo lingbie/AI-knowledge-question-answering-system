@@ -22,9 +22,12 @@ class KnowledgeBase(Base):
     """知识库表：一批文档的逻辑集合，owner_id 定归属、version 用于 QA 缓存失效与版本流水定位"""
 
     __tablename__ = "knowledge_bases"
+    # 名称在「同一创建者」内唯一（全局可重名）；owner_id 为 NULL 的无主库不参与唯一约束
+    # （MySQL 联合唯一对 NULL 不生效），避免注销用户的旧库名阻塞新库
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_kb_owner_name"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, comment="知识库名称")
+    name: Mapped[str] = mapped_column(String(100), nullable=False, comment="知识库名称（同一创建者内唯一）")
     description: Mapped[str] = mapped_column(String(500), default="", comment="描述")
     owner_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True,

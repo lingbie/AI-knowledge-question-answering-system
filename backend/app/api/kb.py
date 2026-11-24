@@ -58,11 +58,26 @@ def _get_kb_or_404(db: Session, kb_id: int) -> KnowledgeBase:
     return kb
 
 
-def _kb_to_out(kb: KnowledgeBase, doc_count: int, user: User) -> KBOut:
+def _kb_to_out(
+    kb: KnowledgeBase,
+    doc_count: int,
+    user: User,
+    owner_username: str | None = None,
+) -> KBOut:
     out = KBOut.model_validate(kb)
     out.document_count = doc_count
     out.manageable = can_manage_kb(kb, user)
+    out.owner_username = owner_username
     return out
+
+
+def _owner_usernames(db: Session, kbs: list[KnowledgeBase]) -> dict[int, str]:
+    """批量解析 owner_id -> username（供列表/详情显示创建者；无主库返回空映射）"""
+    owner_ids = {kb.owner_id for kb in kbs if kb.owner_id is not None}
+    if not owner_ids:
+        return {}
+    rows = db.query(User.id, User.username).filter(User.id.in_(owner_ids)).all()
+    return {uid: uname for uid, uname in rows}
 
 
 @router.post("", response_model=KBOut, status_code=status.HTTP_201_CREATED, summary="创建知识库")
@@ -71,16 +86,23 @@ def create_kb(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ) -> KBOut:
-    """创建知识库。名称需全局唯一，重复返回 409。
+    """创建知识库。名称在同一创建者内唯一，重名返回 409（不同用户之间可重名）。
 
     可见性（多租户隔离）：默认 private；仅管理员可建 public，
     普通用户即使传 public 也收敛为 private（防止误开公共库）。
     """
-    exists = db.query(KnowledgeBase).filter(KnowledgeBase.name == payload.name).first()
+    exists = (
+        db.query(KnowledgeBase)
+        .filter(
+            KnowledgeBase.name == payload.name,
+            KnowledgeBase.owner_id == current_user.id,
+        )
+        .first()
+    )
     if exists is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"知识库名称已存在：{payload.name}",
+            detail=f"你已存在同名知识库：{payload.name}",
         )
 
     # 普通用户恒 private；管理员按传参建 public/private
@@ -96,7 +118,7 @@ def create_kb(
     db.refresh(kb)
     # 建库基线流水（v0 -> v1），使版本历史有起点；写入失败不影响建库
     log_creation(db, kb.id, operator_id=current_user.id, name=kb.name)
-    return _kb_to_out(kb, 0, current_user)
+    return _kb_to_out(kb, 0, current_user, owner_username=current_user.username)
 
 
 @router.get("", response_model=list[KBOut], summary="知识库列表")
@@ -123,7 +145,12 @@ def list_kb(
             )
         )
     rows = query.order_by(KnowledgeBase.created_at.desc()).all()
-    return [_kb_to_out(kb, doc_count, current_user) for kb, doc_count in rows]
+    kbs = [kb for kb, _ in rows]
+    owner_names = _owner_usernames(db, kbs)
+    return [
+        _kb_to_out(kb, doc_count, current_user, owner_username=owner_names.get(kb.owner_id))
+        for kb, doc_count in rows
+    ]
 
 
 @router.get("/{kb_id}", response_model=KBOut, summary="知识库详情")
@@ -135,7 +162,8 @@ def get_kb(
     kb = _get_kb_or_404(db, kb_id)
     assert_kb_visible(kb, current_user)
     doc_count = db.query(func.count(Document.id)).filter(Document.kb_id == kb_id).scalar()
-    return _kb_to_out(kb, doc_count, current_user)
+    owner_names = _owner_usernames(db, [kb])
+    return _kb_to_out(kb, doc_count, current_user, owner_username=owner_names.get(kb.owner_id))
 
 
 @router.delete("/{kb_id}", summary="删除知识库")

@@ -107,13 +107,51 @@ def test_create_and_list_kb(auth_header):
     assert kb["name"] == name
     assert kb["document_count"] == 0
 
-    # 重复名称 -> 409
+    # 重复名称 -> 409（同一用户内唯一）
     dup = client.post("/api/kb", json={"name": name}, headers=auth_header)
     assert dup.status_code == 409
 
     listing = client.get("/api/kb", headers=auth_header)
     assert listing.status_code == 200
     assert any(k["id"] == kb["id"] for k in listing.json())
+
+
+def test_kb_name_unique_per_owner(auth_header):
+    """名称唯一性收窄：不同用户可建同名库（各自私有），同一用户重名 409。
+
+    - admin 先建「测试知识库-X」，学生再建同名 -> 201（全局可重名）
+    - 学生第二次建同名 -> 409（同一创建者内唯一）
+    - 列表带 owner_username，admin 视角能区分同名两库
+    """
+    import uuid
+    name = f"测试知识库-{uuid.uuid4().hex[:8]}"
+    admin_id = client.post("/api/kb", json={"name": name}, headers=auth_header).json()["id"]
+
+    # 注册一个新学生并登录（注册即签发 JWT）；手机号需 11 位纯数字
+    suffix = uuid.uuid4().hex[:10]
+    phone_tail = f"{uuid.uuid4().int % 10**8:08d}"  # 8 位纯数字尾号
+    reg = client.post(
+        "/api/auth/register",
+        json={"phone": f"199{phone_tail}", "username": f"stu_{suffix}", "password": "stu-pass-123"},
+    )
+    assert reg.status_code in (200, 201), reg.text
+    stu_token = reg.json()["access_token"]
+    stu_header = {"Authorization": f"Bearer {stu_token}"}
+
+    stu_kb = client.post("/api/kb", json={"name": name}, headers=stu_header)
+    assert stu_kb.status_code == 201, stu_kb.text  # 与 admin 同名 -> 允许
+    assert stu_kb.json()["owner_id"] != admin_id
+
+    dup_stu = client.post("/api/kb", json={"name": name}, headers=stu_header)
+    assert dup_stu.status_code == 409  # 学生自己重名 -> 409
+
+    # admin 列表两库同名并存，且带创建者字段
+    names = [k["name"] for k in client.get("/api/kb", headers=auth_header).json()]
+    assert names.count(name) == 2
+    listed = [k for k in client.get("/api/kb", headers=auth_header).json() if k["name"] == name]
+    assert {k["owner_username"] for k in listed} == {"admin", f"stu_{suffix}"}
+    # 清理学生建的库（前缀匹配，沿用模块级 teardown）
+    client.delete(f"/api/kb/{stu_kb.json()['id']}", headers=auth_header)
 
 
 def test_get_kb_detail(auth_header):
