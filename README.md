@@ -8,7 +8,7 @@
 
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776ab)
 ![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883)
-![Tests](https://img.shields.io/badge/tests-367%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-368%20passed-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
@@ -139,7 +139,7 @@ python scripts/measure_ttft.py --label optimized  # 流式首 token 延迟
 **会话与治理**
 
 - 会话/消息成对落库，先占位后回填以关联检索日志；标题取首个提问，续问不覆盖
-- 知识库归属 `owner_id`：写操作（改库 / 上传 / 删除 / 重建索引）要求创建者本人或管理员，读操作全库可见
+- 知识库归属 `owner_id`：写操作（改库 / 上传 / 删除 / 重建索引）要求创建者本人或管理员，读操作全库可见；名称在同一创建者内唯一（重名返回 409，不同用户之间可重名），列表与详情返回创建者用户名
 - 版本流水 `kb_version_logs` 记录「谁、因何、从 vN 到 vN+1、影响多少片段」，知识库详情页可直接查看
 
 **周边**
@@ -326,7 +326,7 @@ $env:PYTHONPATH="."
 │   │   └── utils/            # Token 估算（切分与发送共用口径）
 │   ├── alembic/versions/     # 迁移：初始表结构 / 会话 kb_id 可空 / 知识库 owner / 版本流水
 │   ├── scripts/              # 评测：run_evaluation · run_answer_eval · run_performance · measure_ttft · run_functional_tests；工具：init_admin · build_vector_index · probe_retrieval_breakdown · ocr_textbook · ocr_quality · load_kb · check_kb · fix_degenerate_chunks
-│   ├── tests/                # 367 个单元与集成测试
+│   ├── tests/                # 368 个单元与集成测试
 │   └── .env.example
 ├── frontend/
 │   └── src/{api,router,stores,styles,views}
@@ -362,7 +362,7 @@ $env:PYTHONPATH="."
 ```bash
 cd backend
 .\venv\Scripts\python.exe -m pytest tests -q      # Linux/macOS: python -m pytest tests -q
-# 当前：367 passed（实测 252.78s，约 4 分 12 秒）
+# 当前：368 passed（实测 157.01s，约 2 分 37 秒）
 ```
 
 - 接口级功能回归：`scripts/run_functional_tests.py` 对运行中的服务跑 43 项 HTTP 用例（25 项功能 + 18 项异常/安全），不依赖 pytest 环境
@@ -387,7 +387,7 @@ cd backend
 
 ## 当前状态与路线图
 
-已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本、367 个测试与 43 项接口级功能回归、基础设施 Compose。
+已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本、368 个测试与 43 项接口级功能回归、基础设施 Compose。
 
 尚未完成（欢迎 Issue / PR）：
 
