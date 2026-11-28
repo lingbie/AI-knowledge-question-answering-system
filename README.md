@@ -64,6 +64,12 @@
 - Reranker 是排序增益的主要来源：MRR@10 0.5679 → 0.6738（+18.6%）；D 的 Hit@5 / GoldRecall 低于 C 属预期——精排以单块相关性为目标，多 gold 的跨 Chunk 覆盖会下降
 - 10 query 试点里最典型的一条语义改写 query：「怎么让计算机判断两句话表达的意思是否接近」，答案段落无任何字面词——BM25 未命中 → Dense 第 5 → RRF 仍第 5 → Reranker 提到第 1
 
+方案间差异的显著性（`scripts/significance_test.py`，40 条配对 query，详见 [`data/eval/significance_test_results.json`](data/eval/significance_test_results.json)）：
+
+- D vs C：ΔMRR@10 = +0.106，paired bootstrap 95% CI [+0.0002, +0.214] 不含 0（p=0.0496），Wilcoxon p=0.057——**精排在 RRF 融合之上有真实增益，但受 40 条样本量限制仅边缘显著**
+- D vs B：ΔMRR@10 = +0.078，CI 含 0（p=0.176）——较单路 Dense 基线方向一致但未达显著，不能声称「显著优于所有基线」
+- Hit@10：D 92.5% 为四方案最优（McNemar 方向一致但计数少未达显著）；@1/@5/@10 敏感性表见结果 JSON
+
 端到端与流式（20 query 抽样，串行口径）：
 
 | 指标 | 数值 |
@@ -84,6 +90,7 @@ python scripts/run_answer_eval.py --score         # 答案层：汇总已填分�
 python scripts/run_answer_eval.py --compare       # 多模型：汇总各模型 *_score.json
 python scripts/run_performance.py                 # 端到端延迟 + 5 并发
 python scripts/measure_ttft.py --label optimized  # 流式首 token 延迟
+python scripts/significance_test.py               # 方案间显著性检验 + @1/@5/@10 敏感性表
 ```
 
 原始数据与完整分析见 [`data/eval/`](data/eval)。
@@ -325,7 +332,7 @@ $env:PYTHONPATH="."
 │   │   │   └── chat/         # 会话编排（落库 + 缓存 + 流式）
 │   │   └── utils/            # Token 估算（切分与发送共用口径）
 │   ├── alembic/versions/     # 迁移：初始表结构 / 会话 kb_id 可空 / 知识库 owner / 版本流水
-│   ├── scripts/              # 评测：run_evaluation · run_answer_eval · run_performance · measure_ttft · run_functional_tests；工具：init_admin · build_vector_index · probe_retrieval_breakdown · ocr_textbook · ocr_quality · load_kb · check_kb · fix_degenerate_chunks
+│   ├── scripts/              # 评测：run_evaluation · run_answer_eval · significance_test · run_performance · measure_ttft · run_functional_tests；工具：init_admin · build_vector_index · probe_retrieval_breakdown · ocr_textbook · ocr_quality · load_kb · check_kb · fix_degenerate_chunks
 │   ├── tests/                # 368 个单元与集成测试
 │   └── .env.example
 ├── frontend/
@@ -387,7 +394,7 @@ cd backend
 
 ## 当前状态与路线图
 
-已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本、368 个测试与 43 项接口级功能回归、基础设施 Compose。
+已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本与方案间显著性检验、368 个测试与 43 项接口级功能回归、基础设施 Compose。
 
 尚未完成（欢迎 Issue / PR）：
 
