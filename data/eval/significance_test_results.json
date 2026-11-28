@@ -1,0 +1,195 @@
+{
+  "input": "C:\\Users\\lingb\\Desktop\\AI knowledge question-answering system\\data\\eval\\eval_results_two_layer_dedup.json",
+  "ran_at": "2026-11-28 20:55:37",
+  "n_answerable_queries": 40,
+  "main_scheme": "D",
+  "baselines": [
+    "B",
+    "C"
+  ],
+  "methods": "Wilcoxon signed-rank (normal approx, tie-corrected) / paired bootstrap / McNemar exact",
+  "sensitivity": {
+    "A": {
+      "hit1": 0.35,
+      "gold_recall1": 0.16458333333333333,
+      "hit5": 0.65,
+      "gold_recall5": 0.43583333333333335,
+      "hit10": 0.725,
+      "gold_recall10": 0.56375,
+      "mrr10": 0.4817361111111111,
+      "hit1_parent": 0.375,
+      "gold_recall1_parent": 0.16958333333333334,
+      "hit5_parent": 0.675,
+      "gold_recall5_parent": 0.39125,
+      "hit10_parent": 0.75,
+      "gold_recall10_parent": 0.46208333333333335,
+      "mrr10_parent": 0.501875
+    },
+    "B": {
+      "hit1": 0.475,
+      "gold_recall1": 0.19666666666666666,
+      "hit5": 0.825,
+      "gold_recall5": 0.5325,
+      "hit10": 0.875,
+      "gold_recall10": 0.6429166666666667,
+      "mrr10": 0.595625,
+      "hit1_parent": 0.475,
+      "gold_recall1_parent": 0.19666666666666666,
+      "hit5_parent": 0.825,
+      "gold_recall5_parent": 0.46291666666666664,
+      "hit10_parent": 0.9,
+      "gold_recall10_parent": 0.5316666666666666,
+      "mrr10_parent": 0.6029761904761904
+    },
+    "C": {
+      "hit1": 0.425,
+      "gold_recall1": 0.18208333333333332,
+      "hit5": 0.8,
+      "gold_recall5": 0.5366666666666666,
+      "hit10": 0.825,
+      "gold_recall10": 0.6291666666666667,
+      "mrr10": 0.5679166666666666,
+      "hit1_parent": 0.425,
+      "gold_recall1_parent": 0.18208333333333332,
+      "hit5_parent": 0.8,
+      "gold_recall5_parent": 0.47125,
+      "hit10_parent": 0.85,
+      "gold_recall10_parent": 0.49624999999999997,
+      "mrr10_parent": 0.5779166666666666
+    },
+    "D": {
+      "hit1": 0.575,
+      "gold_recall1": 0.23833333333333334,
+      "hit5": 0.775,
+      "gold_recall5": 0.455,
+      "hit10": 0.925,
+      "gold_recall10": 0.5370833333333334,
+      "mrr10": 0.6737797619047619,
+      "hit1_parent": 0.575,
+      "gold_recall1_parent": 0.23833333333333334,
+      "hit5_parent": 0.775,
+      "gold_recall5_parent": 0.46,
+      "hit10_parent": 0.925,
+      "gold_recall10_parent": 0.5545833333333333,
+      "mrr10_parent": 0.6748214285714286
+    }
+  },
+  "comparisons": {
+    "B": {
+      "child": {
+        "metric": "MRR@10 / Hit@10",
+        "delta_mrr10": 0.0781547619047619,
+        "win_tie_loss": [
+          13,
+          20,
+          7
+        ],
+        "wilcoxon": {
+          "n_nonzero": 20,
+          "w": 139.5,
+          "z": 1.2882015477422148,
+          "p_value": 0.19767581336966544
+        },
+        "bootstrap": {
+          "iterations": 10000,
+          "seed": 42,
+          "delta_mean": 0.07815476190476191,
+          "ci95_low": -0.03541666666666665,
+          "ci95_high": 0.19125000000000003,
+          "p_value": 0.1762
+        },
+        "mcnemar_hit10": {
+          "main_only_hit": 3,
+          "other_only_hit": 1,
+          "p_value": 0.625
+        }
+      },
+      "parent": {
+        "metric": "MRR@10 / Hit@10",
+        "delta_mrr10": 0.07184523809523813,
+        "win_tie_loss": [
+          13,
+          20,
+          7
+        ],
+        "wilcoxon": {
+          "n_nonzero": 20,
+          "w": 138.0,
+          "z": 1.232192784796901,
+          "p_value": 0.21787707790698652
+        },
+        "bootstrap": {
+          "iterations": 10000,
+          "seed": 42,
+          "delta_mean": 0.0718452380952381,
+          "ci95_low": -0.04092261904761907,
+          "ci95_high": 0.18434523809523806,
+          "p_value": 0.21
+        },
+        "mcnemar_hit10": {
+          "main_only_hit": 2,
+          "other_only_hit": 1,
+          "p_value": 1.0
+        }
+      }
+    },
+    "C": {
+      "child": {
+        "metric": "MRR@10 / Hit@10",
+        "delta_mrr10": 0.10586309523809523,
+        "win_tie_loss": [
+          13,
+          21,
+          6
+        ],
+        "wilcoxon": {
+          "n_nonzero": 19,
+          "w": 142.0,
+          "z": 1.9049271464454718,
+          "p_value": 0.056789541936708154
+        },
+        "bootstrap": {
+          "iterations": 10000,
+          "seed": 42,
+          "delta_mean": 0.10586309523809524,
+          "ci95_low": 0.0002083333333333659,
+          "ci95_high": 0.21416666666666662,
+          "p_value": 0.0496
+        },
+        "mcnemar_hit10": {
+          "main_only_hit": 5,
+          "other_only_hit": 1,
+          "p_value": 0.21875
+        }
+      },
+      "parent": {
+        "metric": "MRR@10 / Hit@10",
+        "delta_mrr10": 0.09690476190476194,
+        "win_tie_loss": [
+          13,
+          21,
+          6
+        ],
+        "wilcoxon": {
+          "n_nonzero": 19,
+          "w": 137.0,
+          "z": 1.6915418613244955,
+          "p_value": 0.090733359717452
+        },
+        "bootstrap": {
+          "iterations": 10000,
+          "seed": 42,
+          "delta_mean": 0.09690476190476191,
+          "ci95_low": -0.009970238095238115,
+          "ci95_high": 0.2071130952380953,
+          "p_value": 0.0756
+        },
+        "mcnemar_hit10": {
+          "main_only_hit": 4,
+          "other_only_hit": 1,
+          "p_value": 0.375
+        }
+      }
+    }
+  }
+}
