@@ -1,12 +1,13 @@
 """QA 答案缓存（Day 30，Redis）
 
-Key = ``qa:{kb_id}:{kb_version}:{sha256(query)}``，TTL 默认 1 小时。
+Key = ``qa:{scope}:{scope_version}:{sha256(query)}``，TTL 默认 1 小时。
 
+- scope：单库时为 kb_id（int）；「全部公共知识库」时为 "all"（多租户加分项 6）
+- scope_version：单库取 kb.version（文档增删 / reindex 时递增，旧 key 自然失效）；
+  "all" 取全部公共库 version 之和（任一公共库变更都会使聚合版本变化）
 - kb_id 纳入 Key（修正计划中仅用 kb_version 的跨库碰撞风险：各知识库 version 均从 1 起）
-- kb.version 在文档增删 / reindex 时递增（Day 14），旧 version 的 key 因不再被读而自然过期失效
-- **kb_id 为 None（全库问答）时不走缓存**：失效域横跨多个知识库，单一 kb.version 无法表达“哪个库变了”，
-  宁可不缓存也不能返回陈旧答案；全库问答仍正常落库，仅失去缓存加速
-- Redis 不可用或读写 / 序列化异常一律静默降级（读返回未命中、写直接跳过），绝不阻断问答链路
+- **scope 为 None（无库范围）时不走缓存**；Redis 不可用或读写 / 序列化异常一律静默降级
+  （读返回未命中、写直接跳过），绝不阻断问答链路
 """
 from __future__ import annotations
 
@@ -20,17 +21,17 @@ from app.core.redis import redis_client
 logger = logging.getLogger(__name__)
 
 
-def _key(kb_id: int | None, kb_version: int, query: str) -> str:
-    """构造缓存 Key：qa:{kb_id}:{kb_version}:{sha256(query)}"""
+def _key(scope: int | str | None, scope_version: int, query: str) -> str:
+    """构造缓存 Key：qa:{scope}:{scope_version}:{sha256(query)}"""
     h = hashlib.sha256((query or "").encode("utf-8")).hexdigest()
-    return f"qa:{kb_id}:{kb_version}:{h}"
+    return f"qa:{scope}:{scope_version}:{h}"
 
 
-def get(query: str, kb_id: int | None, kb_version: int) -> dict | None:
-    """读取缓存；未命中、缓存关闭、全库问答或任何异常均返回 None（降级到实时生成）。"""
-    if not settings.QA_CACHE_ENABLED or kb_id is None:
+def get(query: str, scope: int | str | None, scope_version: int) -> dict | None:
+    """读取缓存；未命中、缓存关闭、范围为 None 或任何异常均返回 None（降级到实时生成）。"""
+    if not settings.QA_CACHE_ENABLED or scope is None:
         return None
-    key = _key(kb_id, kb_version, query)
+    key = _key(scope, scope_version, query)
     try:
         raw = redis_client.get(key)
     except Exception:  # noqa: BLE001 - Redis 不可用时降级
@@ -46,11 +47,11 @@ def get(query: str, kb_id: int | None, kb_version: int) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def set(query: str, kb_id: int | None, kb_version: int, payload: dict, ttl: int | None = None) -> None:
-    """写入缓存；缓存关闭、全库问答或异常时静默跳过。ttl 缺省取 settings.QA_CACHE_TTL_SECONDS。"""
-    if not settings.QA_CACHE_ENABLED or kb_id is None:
+def set(query: str, scope: int | str | None, scope_version: int, payload: dict, ttl: int | None = None) -> None:
+    """写入缓存；缓存关闭、范围为 None 或异常时静默跳过。ttl 缺省取 settings.QA_CACHE_TTL_SECONDS。"""
+    if not settings.QA_CACHE_ENABLED or scope is None:
         return
-    key = _key(kb_id, kb_version, query)
+    key = _key(scope, scope_version, query)
     ttl = ttl if ttl is not None else settings.QA_CACHE_TTL_SECONDS
     try:
         redis_client.set(key, json.dumps(payload, ensure_ascii=False), ex=ttl)

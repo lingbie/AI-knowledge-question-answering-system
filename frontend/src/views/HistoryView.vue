@@ -7,6 +7,7 @@
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { conversationApi, feedbackApi, kbApi } from '@/api'
 
 marked.setOptions({ breaks: true, gfm: true })
@@ -27,8 +28,8 @@ const ALL_KB = '__all__' // “全部知识库”哨兵值（避免 el-option va
 const canAsk = computed(() => !!currentId.value && !!input.value.trim() && !asking.value)
 
 function md(t) {
-  // 助手答案为本地 LLM 生成（源自自有资料），按 Markdown 渲染
-  return marked.parse(t || '')
+  // Markdown 渲染前用 DOMPurify 消毒，防止消息内容夹带脚本造成 XSS
+  return DOMPurify.sanitize(marked.parse(t || ''))
 }
 
 function citeTitle(c, i) {
@@ -46,7 +47,7 @@ function fmtTime(s) {
 }
 
 function kbName(id) {
-  if (id == null) return '全部知识库' // 全库会话（kb_id 为 NULL）
+  if (id == null) return '全部公共知识库' // 全库会话（kb_id 为 NULL，多租户下仅公共库参与检索）
   const k = kbs.value.find((x) => x.id === id)
   return k ? k.name : `知识库#${id}`
 }
@@ -421,7 +422,7 @@ onMounted(async () => {
       <el-form label-position="top">
         <el-form-item label="知识库">
           <el-select v-model="createDialog.kb_id" placeholder="选择知识库" style="width: 100%">
-            <el-option :value="ALL_KB" label="全部知识库（不限定）" />
+            <el-option :value="ALL_KB" label="全部公共知识库（不限定）" />
             <el-option
               v-for="k in kbs"
               :key="k.id"

@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.config import PROJECT_ROOT, settings
 from app.models import Document, DocumentChunk
 from app.services.retrieval.dense_retriever import RetrievedChunk
+from app.utils.files import unlink_with_retry
 
 logger = logging.getLogger(__name__)
 
@@ -118,21 +119,27 @@ def clear_bm25_index(kb_id: int) -> None:
     """删除某知识库的 BM25 索引文件与内存缓存（KB/文档删除时调用）。"""
     _index_cache.pop(kb_id, None)
     try:
-        _index_path(kb_id).unlink(missing_ok=True)
+        # Windows 下刚写入的 pkl 可能被 AV/索引器瞬时占用，短重试后再放弃
+        unlink_with_retry(_index_path(kb_id))
     except OSError as e:  # noqa: PERF203
         logger.warning("删除 BM25 索引失败 kb_id=%s: %s", kb_id, e)
 
 
 def build_bm25_index(db: Session, kb_id: int) -> int:
-    """读知识库全部 chunk -> 分词 -> 构建 BM25Okapi -> 序列化 pkl，返回索引的 chunk 数。
+    """读知识库全部 child chunk -> 分词 -> 构建 BM25Okapi -> 序列化 pkl，返回索引的 chunk 数。
 
+    - 父子双层（P0-1）：仅 chunk_type=child 参与 BM25（Child 短文本词项匹配更精准，
+      Parent 由 RAG 的 Parent 扩展层补充上下文；存量单层 chunk 迁移后均为 child）
     - 无 chunk / 分词后全空：清除旧索引并返回 0（不留脏索引）
     - chunk 顺序与 meta、BM25 打分下标严格一致，检索时按下标回映射元数据
     """
     chunks = (
         db.query(DocumentChunk)
         .join(Document, DocumentChunk.document_id == Document.id)
-        .filter(Document.kb_id == kb_id)
+        .filter(
+            Document.kb_id == kb_id,
+            DocumentChunk.chunk_type == "child",
+        )
         .order_by(DocumentChunk.document_id, DocumentChunk.chunk_no)
         .all()
     )

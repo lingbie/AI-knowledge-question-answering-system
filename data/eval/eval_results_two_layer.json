@@ -1,0 +1,5848 @@
+{
+  "meta": {
+    "dataset_version": "0.3.0-two-layer",
+    "ran_at": "2026-11-14 23:27:59",
+    "schemes": {
+      "A": "仅BM25",
+      "B": "仅Dense",
+      "C": "RRF融合",
+      "D": "RRF+Reranker"
+    },
+    "metrics": "Recall@5=hit any gold in top5; GoldRecall@5=fraction of gold in top5; MRR@10=mean reciprocal rank of first gold within top10",
+    "mrr_k": 10,
+    "rerank_top_n": 10,
+    "no_answer_kb_scope": [
+      1110,
+      1111,
+      1112,
+      1113,
+      1114,
+      1115,
+      1116,
+      1126,
+      1127,
+      1128,
+      1129,
+      1130
+    ],
+    "query_rewrite": false
+  },
+  "aggregate": {
+    "A": {
+      "scheme_name": "仅BM25",
+      "n": 40,
+      "hit@5": 0.65,
+      "gold_recall@5": 0.4358,
+      "mrr@10": 0.4817,
+      "latency_ms_avg": 30.3,
+      "latency_ms_p95": 26.5
+    },
+    "B": {
+      "scheme_name": "仅Dense",
+      "n": 40,
+      "hit@5": 0.825,
+      "gold_recall@5": 0.5325,
+      "mrr@10": 0.5956,
+      "latency_ms_avg": 154.9,
+      "latency_ms_p95": 169.4
+    },
+    "C": {
+      "scheme_name": "RRF融合",
+      "n": 40,
+      "hit@5": 0.8,
+      "gold_recall@5": 0.5367,
+      "mrr@10": 0.5679,
+      "latency_ms_avg": 127.8,
+      "latency_ms_p95": 175.4
+    },
+    "D": {
+      "scheme_name": "RRF+Reranker",
+      "n": 40,
+      "hit@5": 0.8,
+      "gold_recall@5": 0.5233,
+      "mrr@10": 0.6492,
+      "latency_ms_avg": 2181.7,
+      "latency_ms_p95": 2600.6
+    }
+  },
+  "by_category": {
+    "精确术语": {
+      "n": 10,
+      "A": {
+        "hit@5": 0.8,
+        "mrr@10": 0.6361
+      },
+      "B": {
+        "hit@5": 1.0,
+        "mrr@10": 0.8533
+      },
+      "C": {
+        "hit@5": 1.0,
+        "mrr@10": 0.7283
+      },
+      "D": {
+        "hit@5": 1.0,
+        "mrr@10": 0.7833
+      }
+    },
+    "组合检索": {
+      "n": 10,
+      "A": {
+        "hit@5": 0.9,
+        "mrr@10": 0.675
+      },
+      "B": {
+        "hit@5": 1.0,
+        "mrr@10": 0.65
+      },
+      "C": {
+        "hit@5": 1.0,
+        "mrr@10": 0.6917
+      },
+      "D": {
+        "hit@5": 0.9,
+        "mrr@10": 0.7958
+      }
+    },
+    "语义改写": {
+      "n": 10,
+      "A": {
+        "hit@5": 0.3,
+        "mrr@10": 0.12
+      },
+      "B": {
+        "hit@5": 0.5,
+        "mrr@10": 0.3258
+      },
+      "C": {
+        "hit@5": 0.5,
+        "mrr@10": 0.2767
+      },
+      "D": {
+        "hit@5": 0.5,
+        "mrr@10": 0.33
+      }
+    },
+    "跨Chunk": {
+      "n": 10,
+      "A": {
+        "hit@5": 0.6,
+        "mrr@10": 0.4958
+      },
+      "B": {
+        "hit@5": 0.8,
+        "mrr@10": 0.5533
+      },
+      "C": {
+        "hit@5": 0.7,
+        "mrr@10": 0.575
+      },
+      "D": {
+        "hit@5": 0.8,
+        "mrr@10": 0.6875
+      }
+    }
+  },
+  "threshold_advice": {
+    "metric": "scheme D top1 relevance_score",
+    "answerable_min": 0.1517,
+    "answerable_max": 0.999,
+    "no_answer_min": 0.0002,
+    "no_answer_max": 0.7941,
+    "separable": false
+  },
+  "answerable_items": [
+    {
+      "id": "qa-001",
+      "category": "精确术语",
+      "kb_id": 1110,
+      "query": "Java 中什么是方法重载（method overloading）？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        31896,
+        31897
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 796.9,
+          "top1_score": 24.147295996545104
+        },
+        "B": {
+          "ranks": [
+            1,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 1210.1,
+          "top1_score": 0.77736723
+        },
+        "C": {
+          "ranks": [
+            1,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 116.7,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1,
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 2256.9,
+          "top1_score": 0.9816662669181824,
+          "hybrid_ms": 83.59660001588054,
+          "rerank_ms": 512.6063999778125,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-002",
+      "category": "精确术语",
+      "kb_id": 1111,
+      "query": "关系数据库的第三范式（3NF）的要求是什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        33409,
+        33425,
+        33426
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            3,
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 19.6,
+          "top1_score": 19.884349588650704
+        },
+        "B": {
+          "ranks": [
+            1,
+            9
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 1.0,
+          "latency_ms": 132.6,
+          "top1_score": 0.73479927
+        },
+        "C": {
+          "ranks": [
+            1,
+            5,
+            15
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 112.1,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 1687.5,
+          "top1_score": 0.9947283864021301,
+          "hybrid_ms": 117.00949998339638,
+          "rerank_ms": 218.88090000720695,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-003",
+      "category": "精确术语",
+      "kb_id": 1115,
+      "query": "什么是哈夫曼树？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        40694,
+        40696
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            3,
+            11
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 21.6,
+          "top1_score": 7.571289720987342
+        },
+        "B": {
+          "ranks": [
+            1,
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 135.3,
+          "top1_score": 0.62477493
+        },
+        "C": {
+          "ranks": [
+            3,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 137.6,
+          "top1_score": 0.03252247488101534
+        },
+        "D": {
+          "ranks": [
+            3,
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 1533.3,
+          "top1_score": 0.6360385417938232,
+          "hybrid_ms": 144.69080002163537,
+          "rerank_ms": 235.83860002690926,
+          "degraded": false,
+          "rrf_top_score": 0.03131881575727918
+        }
+      }
+    },
+    {
+      "id": "qa-004",
+      "category": "精确术语",
+      "kb_id": 1129,
+      "query": "chmod 命令的作用和语法格式是什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        49160,
+        49161,
+        49162,
+        49163
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.25,
+          "mrr@10": 1.0,
+          "latency_ms": 24.0,
+          "top1_score": 11.825695105545169
+        },
+        "B": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.25,
+          "mrr@10": 1.0,
+          "latency_ms": 145.4,
+          "top1_score": 0.67010283
+        },
+        "C": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.25,
+          "mrr@10": 1.0,
+          "latency_ms": 139.1,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.25,
+          "mrr@10": 1.0,
+          "latency_ms": 1671.7,
+          "top1_score": 0.870741069316864,
+          "hybrid_ms": 116.50440000812523,
+          "rerank_ms": 213.80289999069646,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-005",
+      "category": "精确术语",
+      "kb_id": 1116,
+      "query": "图像处理中卷积核是什么，起什么作用？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        41636,
+        41637,
+        41638,
+        41639
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            2,
+            14
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.25,
+          "mrr@10": 0.5,
+          "latency_ms": 23.0,
+          "top1_score": 7.350543340158087
+        },
+        "B": {
+          "ranks": [
+            1,
+            4,
+            9
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 139.5,
+          "top1_score": 0.7120378
+        },
+        "C": {
+          "ranks": [
+            1,
+            5,
+            15
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 123.5,
+          "top1_score": 0.03252247488101534
+        },
+        "D": {
+          "ranks": [
+            1,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 2270.4,
+          "top1_score": 0.8934291005134583,
+          "hybrid_ms": 125.42409999878146,
+          "rerank_ms": 219.2780000041239,
+          "degraded": false,
+          "rrf_top_score": 0.03252247488101534
+        }
+      }
+    },
+    {
+      "id": "qa-006",
+      "category": "语义改写",
+      "kb_id": 1110,
+      "query": "写程序时有些数值从头到尾都不许变，Java 里该怎么声明才不会被误改？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        31657,
+        31658,
+        31659
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            14,
+            16
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 4.5,
+          "top1_score": 15.0833765439663
+        },
+        "B": {
+          "ranks": [
+            1,
+            2,
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 111.3,
+          "top1_score": 0.64112484
+        },
+        "C": {
+          "ranks": [
+            1,
+            2,
+            8
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 95.3,
+          "top1_score": 0.029551337359792925
+        },
+        "D": {
+          "ranks": [
+            10
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.1,
+          "latency_ms": 1646.6,
+          "top1_score": 0.9700663685798645,
+          "hybrid_ms": 120.09719997877255,
+          "rerank_ms": 229.48060001363046,
+          "degraded": false,
+          "rrf_top_score": 0.032266458495966696
+        }
+      }
+    },
+    {
+      "id": "qa-007",
+      "category": "语义改写",
+      "kb_id": 1111,
+      "query": "想知道教师表里工资最高的那个人，SQL 该怎么查？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        33738,
+        33810,
+        33842
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.5,
+          "latency_ms": 5.4,
+          "top1_score": 17.29343880316777
+        },
+        "B": {
+          "ranks": [
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 128.1,
+          "top1_score": 0.75701195
+        },
+        "C": {
+          "ranks": [
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.5,
+          "latency_ms": 123.1,
+          "top1_score": 0.03252247488101534
+        },
+        "D": {
+          "ranks": [
+            6
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.16666666666666666,
+          "latency_ms": 1598.7,
+          "top1_score": 0.9843770265579224,
+          "hybrid_ms": 138.4605999919586,
+          "rerank_ms": 213.8052999798674,
+          "degraded": false,
+          "rrf_top_score": 0.031754032258064516
+        }
+      }
+    },
+    {
+      "id": "qa-008",
+      "category": "语义改写",
+      "kb_id": 1112,
+      "query": "想判断一段中文里每个词是名词还是动词，NLP 里管这叫什么任务？常用什么工具？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        35606,
+        35607,
+        35611
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            13
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 23.6,
+          "top1_score": 15.853974399627104
+        },
+        "B": {
+          "ranks": [
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.2,
+          "latency_ms": 101.8,
+          "top1_score": 0.60038626
+        },
+        "C": {
+          "ranks": [
+            10
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.1,
+          "latency_ms": 126.1,
+          "top1_score": 0.02878726010616578
+        },
+        "D": {
+          "ranks": [
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 11936.3,
+          "top1_score": 0.8063951134681702,
+          "hybrid_ms": 190.6262999982573,
+          "rerank_ms": 275.01300000585616,
+          "degraded": false,
+          "rrf_top_score": 0.032266458495966696
+        }
+      }
+    },
+    {
+      "id": "qa-009",
+      "category": "语义改写",
+      "kb_id": 1112,
+      "query": "模型训练时把训练数据背得很熟，一到没见过的数据表现就很差，这是怎么回事？怎么缓解？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        35720,
+        35721
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 5.2,
+          "top1_score": 19.266286671064556
+        },
+        "B": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 119.4,
+          "top1_score": 0.5331747
+        },
+        "C": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 136.9,
+          "top1_score": 0.030536130536130537
+        },
+        "D": {
+          "ranks": [
+            1,
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 2137.2,
+          "top1_score": 0.9818233251571655,
+          "hybrid_ms": 116.9528000173159,
+          "rerank_ms": 220.93959999619983,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-010",
+      "category": "语义改写",
+      "kb_id": 1127,
+      "query": "网页里想做到点一下按钮就执行一段代码弹出提示，该怎么写？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        45797,
+        45800
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 26.5,
+          "top1_score": 14.057646275406634
+        },
+        "B": {
+          "ranks": [
+            8
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.125,
+          "latency_ms": 113.7,
+          "top1_score": 0.63350695
+        },
+        "C": {
+          "ranks": [
+            15
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 138.2,
+          "top1_score": 0.03036576949620428
+        },
+        "D": {
+          "ranks": [
+            5,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.2,
+          "latency_ms": 1788.2,
+          "top1_score": 0.1516721546649933,
+          "hybrid_ms": 134.69020000775345,
+          "rerank_ms": 255.80049998825416,
+          "degraded": false,
+          "rrf_top_score": 0.032018442622950824
+        }
+      }
+    },
+    {
+      "id": "qa-011",
+      "category": "组合检索",
+      "kb_id": 1126,
+      "query": "Python 中列表和元组有什么区别？什么时候应该用元组？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        43283,
+        43334,
+        43335
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            4,
+            8,
+            9
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.25,
+          "latency_ms": 72.4,
+          "top1_score": 15.964882994476236
+        },
+        "B": {
+          "ranks": [
+            4,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.25,
+          "latency_ms": 123.9,
+          "top1_score": 0.6939222
+        },
+        "C": {
+          "ranks": [
+            4,
+            7,
+            12
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.25,
+          "latency_ms": 135.3,
+          "top1_score": 0.032266458495966696
+        },
+        "D": {
+          "ranks": [
+            3,
+            8
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 1715.3,
+          "top1_score": 0.9776501655578613,
+          "hybrid_ms": 124.44970000069588,
+          "rerank_ms": 286.01870001875795,
+          "degraded": false,
+          "rrf_top_score": 0.032266458495966696
+        }
+      }
+    },
+    {
+      "id": "qa-012",
+      "category": "组合检索",
+      "kb_id": 1115,
+      "query": "快速排序每趟怎么处理枢轴值？它和冒泡排序是什么关系？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        41018,
+        41019,
+        41020
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            3,
+            11
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 2.8,
+          "top1_score": 27.142884276586308
+        },
+        "B": {
+          "ranks": [
+            4,
+            5,
+            8
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 0.25,
+          "latency_ms": 128.6,
+          "top1_score": 0.68150115
+        },
+        "C": {
+          "ranks": [
+            2,
+            4,
+            9
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 0.5,
+          "latency_ms": 105.3,
+          "top1_score": 0.03225806451612903
+        },
+        "D": {
+          "ranks": [
+            1,
+            2,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 2600.6,
+          "top1_score": 0.9819695949554443,
+          "hybrid_ms": 134.66739997966215,
+          "rerank_ms": 223.3293000026606,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-013",
+      "category": "组合检索",
+      "kb_id": 1112,
+      "query": "深度学习模型为什么可以做模型剪枝？剪枝的基本思想是什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        36877,
+        36878,
+        36879
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            3,
+            9
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 5.4,
+          "top1_score": 23.84128629157017
+        },
+        "B": {
+          "ranks": [
+            1,
+            2,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 120.8,
+          "top1_score": 0.70233005
+        },
+        "C": {
+          "ranks": [
+            1,
+            2,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 138.4,
+          "top1_score": 0.03252247488101534
+        },
+        "D": {
+          "ranks": [
+            1,
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 1751.0,
+          "top1_score": 0.9963906407356262,
+          "hybrid_ms": 109.82469998998567,
+          "rerank_ms": 222.0357000187505,
+          "degraded": false,
+          "rrf_top_score": 0.03252247488101534
+        }
+      }
+    },
+    {
+      "id": "qa-014",
+      "category": "组合检索",
+      "kb_id": 1115,
+      "query": "B+树插入关键字时结点分裂是怎么处理的？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        40932,
+        40933
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 3.9,
+          "top1_score": 19.700362426200954
+        },
+        "B": {
+          "ranks": [
+            1,
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 125.9,
+          "top1_score": 0.79292107
+        },
+        "C": {
+          "ranks": [
+            1,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 116.5,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 1710.9,
+          "top1_score": 0.9861912727355957,
+          "hybrid_ms": 116.95359999430366,
+          "rerank_ms": 231.48970000329427,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-015",
+      "category": "组合检索",
+      "kb_id": 1112,
+      "query": "Transformer 提出时为什么说注意力机制本身就可以建模序列信息？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        35847,
+        36481
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 4.0,
+          "top1_score": 23.767186207371516
+        },
+        "B": {
+          "ranks": [
+            1,
+            11
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 100.3,
+          "top1_score": 0.69694847
+        },
+        "C": {
+          "ranks": [
+            1,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 116.1,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 1600.4,
+          "top1_score": 0.9889545440673828,
+          "hybrid_ms": 132.87119998130947,
+          "rerank_ms": 231.17300000740215,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-016",
+      "category": "跨Chunk",
+      "kb_id": 1110,
+      "query": "Java 面向对象的三大特性分别是什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        31834,
+        31835,
+        31836
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 2.7,
+          "top1_score": 13.075258843791921
+        },
+        "B": {
+          "ranks": [
+            5,
+            6,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.2,
+          "latency_ms": 116.0,
+          "top1_score": 0.69211316
+        },
+        "C": {
+          "ranks": [
+            11,
+            12,
+            14
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 98.9,
+          "top1_score": 0.03225806451612903
+        },
+        "D": {
+          "ranks": [
+            4,
+            8
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.25,
+          "latency_ms": 1938.1,
+          "top1_score": 0.9942277669906616,
+          "hybrid_ms": 108.49080001935363,
+          "rerank_ms": 208.53620002162643,
+          "degraded": false,
+          "rrf_top_score": 0.03225806451612903
+        }
+      }
+    },
+    {
+      "id": "qa-017",
+      "category": "跨Chunk",
+      "kb_id": 1115,
+      "query": "栈和队列分别是什么？各有什么特点？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        40437,
+        40438,
+        40490,
+        40491
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 2.9,
+          "top1_score": 8.77305296420173
+        },
+        "B": {
+          "ranks": [
+            11,
+            17
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 107.9,
+          "top1_score": 0.6601984
+        },
+        "C": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 113.8,
+          "top1_score": 0.03128054740957967
+        },
+        "D": {
+          "ranks": [
+            8
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.125,
+          "latency_ms": 1546.0,
+          "top1_score": 0.7958899140357971,
+          "hybrid_ms": 122.53369999234565,
+          "rerank_ms": 211.8215000082273,
+          "degraded": false,
+          "rrf_top_score": 0.03131881575727918
+        }
+      }
+    },
+    {
+      "id": "qa-018",
+      "category": "跨Chunk",
+      "kb_id": 1130,
+      "query": "有监督学习和无监督学习的区别是什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        50811,
+        50814
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 19.0,
+          "top1_score": 27.61217958799208
+        },
+        "B": {
+          "ranks": [
+            2,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 0.5,
+          "latency_ms": 122.6,
+          "top1_score": 0.62716675
+        },
+        "C": {
+          "ranks": [
+            1,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 175.4,
+          "top1_score": 0.032266458495966696
+        },
+        "D": {
+          "ranks": [
+            1,
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 1550.1,
+          "top1_score": 0.9877228736877441,
+          "hybrid_ms": 116.70140002388507,
+          "rerank_ms": 210.40609999909066,
+          "degraded": false,
+          "rrf_top_score": 0.032266458495966696
+        }
+      }
+    },
+    {
+      "id": "qa-019",
+      "category": "跨Chunk",
+      "kb_id": 1129,
+      "query": "Linux 下创建用户账户和创建用户组分别用什么命令？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        49352,
+        49392
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            3,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 4.9,
+          "top1_score": 24.677676106171898
+        },
+        "B": {
+          "ranks": [
+            3,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 135.7,
+          "top1_score": 0.75528884
+        },
+        "C": {
+          "ranks": [
+            4,
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 0.25,
+          "latency_ms": 100.7,
+          "top1_score": 0.03225806451612903
+        },
+        "D": {
+          "ranks": [
+            1,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 1954.2,
+          "top1_score": 0.9983793497085571,
+          "hybrid_ms": 123.66089998977259,
+          "rerank_ms": 223.76980000990443,
+          "degraded": false,
+          "rrf_top_score": 0.03252247488101534
+        }
+      }
+    },
+    {
+      "id": "qa-020",
+      "category": "跨Chunk",
+      "kb_id": 1128,
+      "query": "黑盒测试和白盒测试有什么区别？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        47651,
+        47657
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 23.6,
+          "top1_score": 20.475161398723163
+        },
+        "B": {
+          "ranks": [
+            1,
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 117.1,
+          "top1_score": 0.5575552
+        },
+        "C": {
+          "ranks": [
+            1,
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 140.6,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 1747.5,
+          "top1_score": 0.9554818272590637,
+          "hybrid_ms": 96.71379998326302,
+          "rerank_ms": 220.70070001063868,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-026",
+      "category": "精确术语",
+      "kb_id": 1113,
+      "query": "什么是深度优先搜索（DFS）算法？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        37648,
+        37649
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            4,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.25,
+          "latency_ms": 23.8,
+          "top1_score": 22.15287920481741
+        },
+        "B": {
+          "ranks": [
+            5,
+            12
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.2,
+          "latency_ms": 105.4,
+          "top1_score": 0.81934226
+        },
+        "C": {
+          "ranks": [
+            4,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.25,
+          "latency_ms": 131.9,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.5,
+          "latency_ms": 1899.8,
+          "top1_score": 0.9856235980987549,
+          "hybrid_ms": 108.72200000449084,
+          "rerank_ms": 214.20809999108315,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-027",
+      "category": "精确术语",
+      "kb_id": 1114,
+      "query": "什么是协同过滤推荐算法？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        38777,
+        38778,
+        38779
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            6
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.16666666666666666,
+          "latency_ms": 20.5,
+          "top1_score": 13.32643326870611
+        },
+        "B": {
+          "ranks": [
+            3,
+            7,
+            8
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 123.5,
+          "top1_score": 0.7731954
+        },
+        "C": {
+          "ranks": [
+            5,
+            12,
+            13
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.2,
+          "latency_ms": 110.6,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.5,
+          "latency_ms": 1647.4,
+          "top1_score": 0.9940748810768127,
+          "hybrid_ms": 146.55169998877682,
+          "rerank_ms": 214.9261999875307,
+          "degraded": false,
+          "rrf_top_score": 0.0315136476426799
+        }
+      }
+    },
+    {
+      "id": "qa-028",
+      "category": "精确术语",
+      "kb_id": 1126,
+      "query": "Python 的切片操作是什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        43232
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 3.5,
+          "top1_score": 12.307629874631104
+        },
+        "B": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 127.5,
+          "top1_score": 0.8144238
+        },
+        "C": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 120.5,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 1647.6,
+          "top1_score": 0.9668252468109131,
+          "hybrid_ms": 108.12910000095144,
+          "rerank_ms": 216.1206000018865,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-029",
+      "category": "精确术语",
+      "kb_id": 1116,
+      "query": "图像处理中的边缘检测是什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        41652,
+        41653,
+        41654
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            9,
+            10
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.1111111111111111,
+          "latency_ms": 3.7,
+          "top1_score": 12.687238205401869
+        },
+        "B": {
+          "ranks": [
+            1,
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 150.4,
+          "top1_score": 0.7063147
+        },
+        "C": {
+          "ranks": [
+            2,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 0.5,
+          "latency_ms": 130.2,
+          "top1_score": 0.032018442622950824
+        },
+        "D": {
+          "ranks": [
+            2,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 0.5,
+          "latency_ms": 2235.6,
+          "top1_score": 0.9322600960731506,
+          "hybrid_ms": 173.89720000210218,
+          "rerank_ms": 266.8474000238348,
+          "degraded": false,
+          "rrf_top_score": 0.03125
+        }
+      }
+    },
+    {
+      "id": "qa-030",
+      "category": "精确术语",
+      "kb_id": 1130,
+      "query": "支持向量机（SVM）的基本思想是什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        51158
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 3.0,
+          "top1_score": 18.670490672374832
+        },
+        "B": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 212.6,
+          "top1_score": 0.7609527
+        },
+        "C": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 200.3,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 1775.6,
+          "top1_score": 0.9989920258522034,
+          "hybrid_ms": 187.68030000501312,
+          "rerank_ms": 225.4061000130605,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-031",
+      "category": "语义改写",
+      "kb_id": 1113,
+      "query": "机器怎么模仿人脑神经元互相连接成一整片网络来处理信息？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        37397,
+        37398,
+        37399
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            5,
+            20
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.2,
+          "latency_ms": 3.9,
+          "top1_score": 13.191702792007574
+        },
+        "B": {
+          "ranks": [
+            10,
+            17
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.1,
+          "latency_ms": 132.4,
+          "top1_score": 0.6461717
+        },
+        "C": {
+          "ranks": [
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 134.7,
+          "top1_score": 0.03225806451612903
+        },
+        "D": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 2422.0,
+          "top1_score": 0.8229168057441711,
+          "hybrid_ms": 134.14300000295043,
+          "rerank_ms": 205.9235000051558,
+          "degraded": false,
+          "rrf_top_score": 0.03252247488101534
+        }
+      }
+    },
+    {
+      "id": "qa-032",
+      "category": "语义改写",
+      "kb_id": 1114,
+      "query": "购物网站是怎么知道我喜欢什么、还总把合适的东西推给我的？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        38767,
+        38768,
+        38769
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 5.0,
+          "top1_score": 10.077608662042874
+        },
+        "B": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 122.8,
+          "top1_score": 0.6000375
+        },
+        "C": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 148.4,
+          "top1_score": 0.031054405392392875
+        },
+        "D": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 1738.2,
+          "top1_score": 0.9093654751777649,
+          "hybrid_ms": 103.36859998642467,
+          "rerank_ms": 220.35330001381226,
+          "degraded": false,
+          "rrf_top_score": 0.031746031746031744
+        }
+      }
+    },
+    {
+      "id": "qa-033",
+      "category": "语义改写",
+      "kb_id": 1126,
+      "query": "同一段逻辑要在很多地方用到，Python 里怎么把代码封装起来重复利用？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        43437,
+        43438,
+        43441,
+        43442
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 4.2,
+          "top1_score": 14.608839147816887
+        },
+        "B": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 127.5,
+          "top1_score": 0.6182012
+        },
+        "C": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 134.3,
+          "top1_score": 0.030017921146953404
+        },
+        "D": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 1542.1,
+          "top1_score": 0.6994150876998901,
+          "hybrid_ms": 130.6763000029605,
+          "rerank_ms": 226.63530000136234,
+          "degraded": false,
+          "rrf_top_score": 0.03125763125763126
+        }
+      }
+    },
+    {
+      "id": "qa-034",
+      "category": "语义改写",
+      "kb_id": 1127,
+      "query": "想让网页上某段文字变成红色并且字号大一号，代码该怎么写？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        45251,
+        45252,
+        45253,
+        45445
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 4.4,
+          "top1_score": 9.877013184008074
+        },
+        "B": {
+          "ranks": [
+            1,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 134.1,
+          "top1_score": 0.63341117
+        },
+        "C": {
+          "ranks": [
+            3,
+            8
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.25,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 116.3,
+          "top1_score": 0.027745885954841176
+        },
+        "D": {
+          "ranks": [
+            2,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.25,
+          "mrr@10": 0.5,
+          "latency_ms": 2208.3,
+          "top1_score": 0.8288885354995728,
+          "hybrid_ms": 119.54590000095777,
+          "rerank_ms": 292.33369999565184,
+          "degraded": false,
+          "rrf_top_score": 0.030776515151515152
+        }
+      }
+    },
+    {
+      "id": "qa-035",
+      "category": "语义改写",
+      "kb_id": 1128,
+      "query": "软件开发团队里大家分工协作，该用什么工具提高研发效率？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        47603,
+        47604,
+        47884
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            2,
+            4,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 0.5,
+          "latency_ms": 5.3,
+          "top1_score": 15.833119237274836
+        },
+        "B": {
+          "ranks": [
+            2,
+            5,
+            12
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 0.5,
+          "latency_ms": 169.4,
+          "top1_score": 0.6759707
+        },
+        "C": {
+          "ranks": [
+            2,
+            3,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 0.5,
+          "latency_ms": 119.8,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1,
+            2,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 1559.2,
+          "top1_score": 0.9566893577575684,
+          "hybrid_ms": 123.14509999123402,
+          "rerank_ms": 236.3793000113219,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-036",
+      "category": "组合检索",
+      "kb_id": 1113,
+      "query": "盲目搜索和启发式搜索的区别是什么？启发式搜索主要包括哪两种搜索方式？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        37647,
+        37650,
+        37651,
+        37652
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            3,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.75,
+          "mrr@10": 1.0,
+          "latency_ms": 4.5,
+          "top1_score": 36.97998887614321
+        },
+        "B": {
+          "ranks": [
+            3,
+            4,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 100.8,
+          "top1_score": 0.68472314
+        },
+        "C": {
+          "ranks": [
+            2,
+            3,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.75,
+          "mrr@10": 0.5,
+          "latency_ms": 113.9,
+          "top1_score": 0.03252247488101534
+        },
+        "D": {
+          "ranks": [
+            2,
+            4,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.5,
+          "latency_ms": 1668.4,
+          "top1_score": 0.9909404516220093,
+          "hybrid_ms": 116.47010000888258,
+          "rerank_ms": 235.05550000118092,
+          "degraded": false,
+          "rrf_top_score": 0.03252247488101534
+        }
+      }
+    },
+    {
+      "id": "qa-037",
+      "category": "组合检索",
+      "kb_id": 1114,
+      "query": "基于内容的推荐和协同过滤分别是怎么工作的？各有什么优缺点？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        38774,
+        38775,
+        38776,
+        38778,
+        38779
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            16,
+            19
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 4.8,
+          "top1_score": 19.775077766543458
+        },
+        "B": {
+          "ranks": [
+            3,
+            17
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.2,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 144.3,
+          "top1_score": 0.7574073
+        },
+        "C": {
+          "ranks": [
+            3,
+            9
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.2,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 119.8,
+          "top1_score": 0.03252247488101534
+        },
+        "D": {
+          "ranks": [
+            8
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.125,
+          "latency_ms": 1629.2,
+          "top1_score": 0.9978773593902588,
+          "hybrid_ms": 126.18980000843294,
+          "rerank_ms": 214.51009999145754,
+          "degraded": false,
+          "rrf_top_score": 0.029726775956284153
+        }
+      }
+    },
+    {
+      "id": "qa-038",
+      "category": "组合检索",
+      "kb_id": 1116,
+      "query": "拉普拉斯算子是如何检测边缘的？它有什么缺点？LOG 算子是怎么改进的？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        41659,
+        41660,
+        41661,
+        41662,
+        41663
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            2,
+            3,
+            5,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6,
+          "mrr@10": 0.5,
+          "latency_ms": 2.9,
+          "top1_score": 33.8418143460181
+        },
+        "B": {
+          "ranks": [
+            1,
+            2,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6,
+          "mrr@10": 1.0,
+          "latency_ms": 131.8,
+          "top1_score": 0.7372712
+        },
+        "C": {
+          "ranks": [
+            1,
+            2,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6,
+          "mrr@10": 1.0,
+          "latency_ms": 115.4,
+          "top1_score": 0.03252247488101534
+        },
+        "D": {
+          "ranks": [
+            1,
+            2,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6,
+          "mrr@10": 1.0,
+          "latency_ms": 2511.2,
+          "top1_score": 0.9866912364959717,
+          "hybrid_ms": 124.62279997998849,
+          "rerank_ms": 222.98550000414252,
+          "degraded": false,
+          "rrf_top_score": 0.03252247488101534
+        }
+      }
+    },
+    {
+      "id": "qa-039",
+      "category": "组合检索",
+      "kb_id": 1130,
+      "query": "支持向量机的基本思想是什么？它建立在什么理论基础之上？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        51141,
+        51142,
+        51158
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            2,
+            9,
+            10
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.5,
+          "latency_ms": 3.8,
+          "top1_score": 20.897642783410657
+        },
+        "B": {
+          "ranks": [
+            3,
+            5,
+            20
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 153.4,
+          "top1_score": 0.6789534
+        },
+        "C": {
+          "ranks": [
+            3,
+            5,
+            9
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 0.3333333333333333,
+          "latency_ms": 116.7,
+          "top1_score": 0.03252247488101534
+        },
+        "D": {
+          "ranks": [
+            1,
+            4,
+            9
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 1704.2,
+          "top1_score": 0.9960952401161194,
+          "hybrid_ms": 109.48690000805072,
+          "rerank_ms": 220.18400000524707,
+          "degraded": false,
+          "rrf_top_score": 0.03252247488101534
+        }
+      }
+    },
+    {
+      "id": "qa-040",
+      "category": "组合检索",
+      "kb_id": 1126,
+      "query": "Python 字典的键有什么要求？字典的增加操作怎么写？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        43354,
+        43355,
+        43356,
+        43357,
+        43358,
+        43361
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            2,
+            3,
+            10,
+            11
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.3333333333333333,
+          "mrr@10": 0.5,
+          "latency_ms": 5.6,
+          "top1_score": 15.269690650152565
+        },
+        "B": {
+          "ranks": [
+            1,
+            2,
+            5,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 124.1,
+          "top1_score": 0.7403858
+        },
+        "C": {
+          "ranks": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 131.4,
+          "top1_score": 0.032266458495966696
+        },
+        "D": {
+          "ranks": [
+            1,
+            2,
+            3,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 1728.2,
+          "top1_score": 0.9275692701339722,
+          "hybrid_ms": 140.1348999934271,
+          "rerank_ms": 210.30579999205656,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-041",
+      "category": "跨Chunk",
+      "kb_id": 1113,
+      "query": "人工智能的符号主义和联结主义两个学派分别主张什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        37387,
+        37394,
+        37395,
+        37397
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            2,
+            4,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.75,
+          "mrr@10": 1.0,
+          "latency_ms": 5.2,
+          "top1_score": 43.139235363797496
+        },
+        "B": {
+          "ranks": [
+            1,
+            2,
+            4,
+            6
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.75,
+          "mrr@10": 1.0,
+          "latency_ms": 131.5,
+          "top1_score": 0.82129514
+        },
+        "C": {
+          "ranks": [
+            1,
+            2,
+            4,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.75,
+          "mrr@10": 1.0,
+          "latency_ms": 182.0,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1,
+            4,
+            6,
+            7
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 1.0,
+          "latency_ms": 1927.3,
+          "top1_score": 0.734378457069397,
+          "hybrid_ms": 148.29049998661503,
+          "rerank_ms": 224.2405000142753,
+          "degraded": false,
+          "rrf_top_score": 0.03252247488101534
+        }
+      }
+    },
+    {
+      "id": "qa-042",
+      "category": "跨Chunk",
+      "kb_id": 1130,
+      "query": "生成模型和判别模型分别是什么？生成方法有什么特点？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        50818,
+        50819,
+        50821
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            1,
+            2,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 4.6,
+          "top1_score": 30.925990846877003
+        },
+        "B": {
+          "ranks": [
+            1,
+            2,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 112.1,
+          "top1_score": 0.7374089
+        },
+        "C": {
+          "ranks": [
+            1,
+            2,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 113.0,
+          "top1_score": 0.03278688524590164
+        },
+        "D": {
+          "ranks": [
+            1,
+            3,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 1.0,
+          "mrr@10": 1.0,
+          "latency_ms": 4780.6,
+          "top1_score": 0.9738813638687134,
+          "hybrid_ms": 133.5749999852851,
+          "rerank_ms": 217.49609999824315,
+          "degraded": false,
+          "rrf_top_score": 0.03278688524590164
+        }
+      }
+    },
+    {
+      "id": "qa-043",
+      "category": "跨Chunk",
+      "kb_id": 1127,
+      "query": "HTML、CSS、JavaScript 三种技术在网页中分别负责什么？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        44986,
+        45250,
+        45709,
+        45710
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 4.3,
+          "top1_score": 15.273786384627993
+        },
+        "B": {
+          "ranks": [
+            12,
+            18
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 127.7,
+          "top1_score": 0.7417193
+        },
+        "C": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 131.5,
+          "top1_score": 0.03252247488101534
+        },
+        "D": {
+          "ranks": [],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.0,
+          "latency_ms": 2338.0,
+          "top1_score": 0.9536302089691162,
+          "hybrid_ms": 122.28729997877963,
+          "rerank_ms": 222.0831000013277,
+          "degraded": false,
+          "rrf_top_score": 0.030679156908665108
+        }
+      }
+    },
+    {
+      "id": "qa-044",
+      "category": "跨Chunk",
+      "kb_id": 1128,
+      "query": "软件生命周期中需求分析阶段要做哪些事？最终产出什么文档、被下一阶段怎么使用？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        47063,
+        47064,
+        47065,
+        47255
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            8,
+            9
+          ],
+          "hit@5": false,
+          "gold_recall@5": 0.0,
+          "mrr@10": 0.125,
+          "latency_ms": 4.7,
+          "top1_score": 14.61780954532863
+        },
+        "B": {
+          "ranks": [
+            2,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.5,
+          "latency_ms": 109.9,
+          "top1_score": 0.69446933
+        },
+        "C": {
+          "ranks": [
+            2,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.5,
+          "latency_ms": 133.8,
+          "top1_score": 0.031544957774465976
+        },
+        "D": {
+          "ranks": [
+            2,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.5,
+          "mrr@10": 0.5,
+          "latency_ms": 2023.4,
+          "top1_score": 0.9768691658973694,
+          "hybrid_ms": 119.89069997798651,
+          "rerank_ms": 344.7118000185583,
+          "degraded": false,
+          "rrf_top_score": 0.03177805800756621
+        }
+      }
+    },
+    {
+      "id": "qa-045",
+      "category": "跨Chunk",
+      "kb_id": 1114,
+      "query": "推荐系统的整体框架是什么样的？推荐算法在其中扮演什么角色？",
+      "rewritten_query": null,
+      "rewrite_ms": null,
+      "gold_chunk_ids": [
+        38767,
+        38768,
+        38769
+      ],
+      "schemes": {
+        "A": {
+          "ranks": [
+            2,
+            4
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 0.5,
+          "latency_ms": 3.5,
+          "top1_score": 15.63465639877796
+        },
+        "B": {
+          "ranks": [
+            1,
+            3,
+            17
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 117.2,
+          "top1_score": 0.6886135
+        },
+        "C": {
+          "ranks": [
+            1,
+            3
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 116.4,
+          "top1_score": 0.032018442622950824
+        },
+        "D": {
+          "ranks": [
+            1,
+            2
+          ],
+          "hit@5": true,
+          "gold_recall@5": 0.6666666666666666,
+          "mrr@10": 1.0,
+          "latency_ms": 1641.7,
+          "top1_score": 0.9752723574638367,
+          "hybrid_ms": 132.458999985829,
+          "rerank_ms": 223.51509999134578,
+          "degraded": false,
+          "rrf_top_score": 0.03128054740957967
+        }
+      }
+    }
+  ],
+  "no_answer_items": [
+    {
+      "id": "qa-021",
+      "category": "无答案",
+      "query": "如何用 Kubernetes 做容器编排部署？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": 7.177845675601296,
+            "top1_chunk_id": 32271,
+            "latency_ms": 4.1
+          },
+          "B": {
+            "top1_score": 0.47083205,
+            "top1_chunk_id": 32345,
+            "latency_ms": 121.6
+          },
+          "C": {
+            "top1_score": 0.031544957774465976,
+            "top1_chunk_id": 32271,
+            "latency_ms": 100.8
+          },
+          "D": {
+            "top1_score": 0.763836145401001,
+            "top1_chunk_id": 32346,
+            "latency_ms": 1854.2,
+            "hybrid_ms": 104.30389997782186,
+            "rerank_ms": 251.99170000269078,
+            "degraded": false,
+            "rrf_top_score": 0.03252247488101534
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": 4.923107704302654,
+            "top1_chunk_id": 33252,
+            "latency_ms": 2.9
+          },
+          "B": {
+            "top1_score": 0.4245504,
+            "top1_chunk_id": 33328,
+            "latency_ms": 245.3
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 33252,
+            "latency_ms": 115.6
+          },
+          "D": {
+            "top1_score": 0.0026045660488307476,
+            "top1_chunk_id": 33328,
+            "latency_ms": 3879.6,
+            "hybrid_ms": 118.3438999869395,
+            "rerank_ms": 212.77050001663156,
+            "degraded": false,
+            "rrf_top_score": 0.0304147465437788
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": 5.472927736292135,
+            "top1_chunk_id": 36889,
+            "latency_ms": 3.3
+          },
+          "B": {
+            "top1_score": 0.44667768,
+            "top1_chunk_id": 36819,
+            "latency_ms": 117.5
+          },
+          "C": {
+            "top1_score": 0.029726775956284153,
+            "top1_chunk_id": 36889,
+            "latency_ms": 151.5
+          },
+          "D": {
+            "top1_score": 0.009429115802049637,
+            "top1_chunk_id": 36739,
+            "latency_ms": 1748.8,
+            "hybrid_ms": 122.33660000492819,
+            "rerank_ms": 216.3573999714572,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": 8.115905449166606,
+            "top1_chunk_id": 37470,
+            "latency_ms": 2.5
+          },
+          "B": {
+            "top1_score": 0.4349172,
+            "top1_chunk_id": 38054,
+            "latency_ms": 129.3
+          },
+          "C": {
+            "top1_score": 0.031754032258064516,
+            "top1_chunk_id": 38051,
+            "latency_ms": 130.9
+          },
+          "D": {
+            "top1_score": 0.007197521161288023,
+            "top1_chunk_id": 38051,
+            "latency_ms": 1766.0,
+            "hybrid_ms": 136.7329000204336,
+            "rerank_ms": 212.36750000389293,
+            "degraded": false,
+            "rrf_top_score": 0.030834914611005692
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": 5.329576770829408,
+            "top1_chunk_id": 39201,
+            "latency_ms": 3.3
+          },
+          "B": {
+            "top1_score": 0.4165637,
+            "top1_chunk_id": 38899,
+            "latency_ms": 149.9
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 38899,
+            "latency_ms": 115.2
+          },
+          "D": {
+            "top1_score": 0.01176658645272255,
+            "top1_chunk_id": 38966,
+            "latency_ms": 1751.0,
+            "hybrid_ms": 121.0533999837935,
+            "rerank_ms": 236.21249999268912,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.3
+          },
+          "B": {
+            "top1_score": 0.45956823,
+            "top1_chunk_id": 40903,
+            "latency_ms": 144.9
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 40903,
+            "latency_ms": 135.2
+          },
+          "D": {
+            "top1_score": 0.018727067857980728,
+            "top1_chunk_id": 41042,
+            "latency_ms": 1704.1,
+            "hybrid_ms": 127.15260000550188,
+            "rerank_ms": 206.07609997387044,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.3
+          },
+          "B": {
+            "top1_score": 0.3982528,
+            "top1_chunk_id": 42044,
+            "latency_ms": 228.3
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 42044,
+            "latency_ms": 115.2
+          },
+          "D": {
+            "top1_score": 0.004469398409128189,
+            "top1_chunk_id": 41685,
+            "latency_ms": 2275.3,
+            "hybrid_ms": 118.46960001275875,
+            "rerank_ms": 223.6212000134401,
+            "degraded": false,
+            "rrf_top_score": 0.028577260665441927
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": 8.175266009163625,
+            "top1_chunk_id": 43417,
+            "latency_ms": 3.5
+          },
+          "B": {
+            "top1_score": 0.4707669,
+            "top1_chunk_id": 44050,
+            "latency_ms": 119.1
+          },
+          "C": {
+            "top1_score": 0.031544957774465976,
+            "top1_chunk_id": 43417,
+            "latency_ms": 133.2
+          },
+          "D": {
+            "top1_score": 0.08954638242721558,
+            "top1_chunk_id": 43401,
+            "latency_ms": 2185.6,
+            "hybrid_ms": 116.04829999851063,
+            "rerank_ms": 249.34029998257756,
+            "degraded": false,
+            "rrf_top_score": 0.03252247488101534
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": 7.5874870185798615,
+            "top1_chunk_id": 46062,
+            "latency_ms": 6.6
+          },
+          "B": {
+            "top1_score": 0.49476779,
+            "top1_chunk_id": 46063,
+            "latency_ms": 109.0
+          },
+          "C": {
+            "top1_score": 0.032018442622950824,
+            "top1_chunk_id": 46062,
+            "latency_ms": 147.3
+          },
+          "D": {
+            "top1_score": 0.14202041923999786,
+            "top1_chunk_id": 46152,
+            "latency_ms": 1962.3,
+            "hybrid_ms": 138.84490000782534,
+            "rerank_ms": 208.221400011098,
+            "degraded": false,
+            "rrf_top_score": 0.03225806451612903
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": 5.899116001221382,
+            "top1_chunk_id": 47350,
+            "latency_ms": 3.6
+          },
+          "B": {
+            "top1_score": 0.42917368,
+            "top1_chunk_id": 47537,
+            "latency_ms": 117.2
+          },
+          "C": {
+            "top1_score": 0.027650648360030512,
+            "top1_chunk_id": 47876,
+            "latency_ms": 98.5
+          },
+          "D": {
+            "top1_score": 0.005792258772999048,
+            "top1_chunk_id": 47537,
+            "latency_ms": 1780.8,
+            "hybrid_ms": 125.98839998827316,
+            "rerank_ms": 208.2323000067845,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": 5.908606618406004,
+            "top1_chunk_id": 49855,
+            "latency_ms": 3.0
+          },
+          "B": {
+            "top1_score": 0.45138857,
+            "top1_chunk_id": 48828,
+            "latency_ms": 134.6
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 48828,
+            "latency_ms": 134.8
+          },
+          "D": {
+            "top1_score": 0.010486418381333351,
+            "top1_chunk_id": 49749,
+            "latency_ms": 2233.8,
+            "hybrid_ms": 137.03819998772815,
+            "rerank_ms": 283.3587999921292,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": 6.280828746517461,
+            "top1_chunk_id": 51472,
+            "latency_ms": 3.4
+          },
+          "B": {
+            "top1_score": 0.41667175,
+            "top1_chunk_id": 51548,
+            "latency_ms": 125.1
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 51472,
+            "latency_ms": 140.9
+          },
+          "D": {
+            "top1_score": 0.04762369394302368,
+            "top1_chunk_id": 51472,
+            "latency_ms": 1989.5,
+            "hybrid_ms": 140.60010001412593,
+            "rerank_ms": 208.37710000341758,
+            "degraded": false,
+            "rrf_top_score": 0.030798389007344232
+          }
+        }
+      }
+    },
+    {
+      "id": "qa-022",
+      "category": "无答案",
+      "query": "法国大革命爆发于哪一年？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": 9.760121661002447,
+            "top1_chunk_id": 32220,
+            "latency_ms": 2.6
+          },
+          "B": {
+            "top1_score": 0.31878224,
+            "top1_chunk_id": 32229,
+            "latency_ms": 137.8
+          },
+          "C": {
+            "top1_score": 0.03009207275993712,
+            "top1_chunk_id": 32220,
+            "latency_ms": 99.1
+          },
+          "D": {
+            "top1_score": 0.009973442181944847,
+            "top1_chunk_id": 32003,
+            "latency_ms": 1663.4,
+            "hybrid_ms": 123.15250001847744,
+            "rerank_ms": 229.70929997973144,
+            "degraded": false,
+            "rrf_top_score": 0.03131881575727918
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.6
+          },
+          "B": {
+            "top1_score": 0.24654627,
+            "top1_chunk_id": 34240,
+            "latency_ms": 116.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 34240,
+            "latency_ms": 117.0
+          },
+          "D": {
+            "top1_score": 0.009684675373136997,
+            "top1_chunk_id": 33480,
+            "latency_ms": 1980.5,
+            "hybrid_ms": 153.47339998697862,
+            "rerank_ms": 228.339599998435,
+            "degraded": false,
+            "rrf_top_score": 0.03252247488101534
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": 5.094685575184982,
+            "top1_chunk_id": 35461,
+            "latency_ms": 2.8
+          },
+          "B": {
+            "top1_score": 0.28159446,
+            "top1_chunk_id": 36732,
+            "latency_ms": 112.1
+          },
+          "C": {
+            "top1_score": 0.03177805800756621,
+            "top1_chunk_id": 35461,
+            "latency_ms": 122.9
+          },
+          "D": {
+            "top1_score": 0.008881804533302784,
+            "top1_chunk_id": 36828,
+            "latency_ms": 1918.3,
+            "hybrid_ms": 125.14710001414642,
+            "rerank_ms": 219.23960000276566,
+            "degraded": false,
+            "rrf_top_score": 0.032266458495966696
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": 5.572892751911239,
+            "top1_chunk_id": 38132,
+            "latency_ms": 3.4
+          },
+          "B": {
+            "top1_score": 0.28184038,
+            "top1_chunk_id": 37688,
+            "latency_ms": 146.9
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 37688,
+            "latency_ms": 148.3
+          },
+          "D": {
+            "top1_score": 0.0042985184118151665,
+            "top1_chunk_id": 37402,
+            "latency_ms": 1955.1,
+            "hybrid_ms": 143.08259999961592,
+            "rerank_ms": 254.86900002579205,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 4.0
+          },
+          "B": {
+            "top1_score": 0.24330203,
+            "top1_chunk_id": 39528,
+            "latency_ms": 121.4
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 39528,
+            "latency_ms": 153.2
+          },
+          "D": {
+            "top1_score": 0.001180174178443849,
+            "top1_chunk_id": 39605,
+            "latency_ms": 1662.3,
+            "hybrid_ms": 147.87000001524575,
+            "rerank_ms": 214.33390001766384,
+            "degraded": false,
+            "rrf_top_score": 0.029437229437229435
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.6
+          },
+          "B": {
+            "top1_score": 0.2643452,
+            "top1_chunk_id": 40247,
+            "latency_ms": 116.2
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 40247,
+            "latency_ms": 134.3
+          },
+          "D": {
+            "top1_score": 0.0019459391478449106,
+            "top1_chunk_id": 40836,
+            "latency_ms": 1498.7,
+            "hybrid_ms": 124.98429999686778,
+            "rerank_ms": 217.21880001132376,
+            "degraded": false,
+            "rrf_top_score": 0.0273972602739726
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": 5.118165894625385,
+            "top1_chunk_id": 41562,
+            "latency_ms": 3.7
+          },
+          "B": {
+            "top1_score": 0.2539534,
+            "top1_chunk_id": 41818,
+            "latency_ms": 113.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 41562,
+            "latency_ms": 264.9
+          },
+          "D": {
+            "top1_score": 0.006588829215615988,
+            "top1_chunk_id": 41415,
+            "latency_ms": 1578.4,
+            "hybrid_ms": 122.42539998260327,
+            "rerank_ms": 227.89000000921078,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.6
+          },
+          "B": {
+            "top1_score": 0.26609936,
+            "top1_chunk_id": 43298,
+            "latency_ms": 154.1
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 43298,
+            "latency_ms": 149.9
+          },
+          "D": {
+            "top1_score": 0.0021091948729008436,
+            "top1_chunk_id": 43078,
+            "latency_ms": 1656.1,
+            "hybrid_ms": 151.13969999947585,
+            "rerank_ms": 239.2841000109911,
+            "degraded": false,
+            "rrf_top_score": 0.026709401709401708
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.5
+          },
+          "B": {
+            "top1_score": 0.30849576,
+            "top1_chunk_id": 46216,
+            "latency_ms": 122.9
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 46216,
+            "latency_ms": 133.1
+          },
+          "D": {
+            "top1_score": 0.006910192780196667,
+            "top1_chunk_id": 46239,
+            "latency_ms": 1672.6,
+            "hybrid_ms": 135.44010001351126,
+            "rerank_ms": 259.25860001007095,
+            "degraded": false,
+            "rrf_top_score": 0.029211087420042643
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 6.0
+          },
+          "B": {
+            "top1_score": 0.26689446,
+            "top1_chunk_id": 47471,
+            "latency_ms": 121.0
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 47471,
+            "latency_ms": 114.5
+          },
+          "D": {
+            "top1_score": 0.0002329090202692896,
+            "top1_chunk_id": 47143,
+            "latency_ms": 1613.9,
+            "hybrid_ms": 121.45289999898523,
+            "rerank_ms": 213.62279998720624,
+            "degraded": false,
+            "rrf_top_score": 0.030158730158730156
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.8
+          },
+          "B": {
+            "top1_score": 0.29095197,
+            "top1_chunk_id": 48993,
+            "latency_ms": 131.8
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 48993,
+            "latency_ms": 122.2
+          },
+          "D": {
+            "top1_score": 0.02140730246901512,
+            "top1_chunk_id": 48983,
+            "latency_ms": 1704.4,
+            "hybrid_ms": 144.81320002232678,
+            "rerank_ms": 223.85960002429783,
+            "degraded": false,
+            "rrf_top_score": 0.028169014084507043
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": 5.02843769634859,
+            "top1_chunk_id": 51415,
+            "latency_ms": 2.9
+          },
+          "B": {
+            "top1_score": 0.27337104,
+            "top1_chunk_id": 50855,
+            "latency_ms": 123.5
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 50855,
+            "latency_ms": 153.4
+          },
+          "D": {
+            "top1_score": 0.005830939393490553,
+            "top1_chunk_id": 50782,
+            "latency_ms": 1607.6,
+            "hybrid_ms": 153.89100002357736,
+            "rerank_ms": 225.30220000771806,
+            "degraded": false,
+            "rrf_top_score": 0.03021353930031804
+          }
+        }
+      }
+    },
+    {
+      "id": "qa-023",
+      "category": "无答案",
+      "query": "怎么做一道正宗的宫保鸡丁？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.1
+          },
+          "B": {
+            "top1_score": 0.40084046,
+            "top1_chunk_id": 32128,
+            "latency_ms": 116.5
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 32128,
+            "latency_ms": 102.5
+          },
+          "D": {
+            "top1_score": 0.0013488797703757882,
+            "top1_chunk_id": 32136,
+            "latency_ms": 1529.9,
+            "hybrid_ms": 117.03359999228269,
+            "rerank_ms": 245.30929999309592,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.4
+          },
+          "B": {
+            "top1_score": 0.305836,
+            "top1_chunk_id": 33552,
+            "latency_ms": 148.8
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 33552,
+            "latency_ms": 135.2
+          },
+          "D": {
+            "top1_score": 0.000281079497653991,
+            "top1_chunk_id": 34396,
+            "latency_ms": 1736.2,
+            "hybrid_ms": 169.206699996721,
+            "rerank_ms": 240.0746000057552,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.3
+          },
+          "B": {
+            "top1_score": 0.3002073,
+            "top1_chunk_id": 35552,
+            "latency_ms": 140.4
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 35552,
+            "latency_ms": 123.1
+          },
+          "D": {
+            "top1_score": 0.00039208648377098143,
+            "top1_chunk_id": 36055,
+            "latency_ms": 1811.4,
+            "hybrid_ms": 129.76109998999164,
+            "rerank_ms": 213.75749999424443,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.0
+          },
+          "B": {
+            "top1_score": 0.29388106,
+            "top1_chunk_id": 37702,
+            "latency_ms": 101.5
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 37702,
+            "latency_ms": 129.0
+          },
+          "D": {
+            "top1_score": 0.0034187277778983116,
+            "top1_chunk_id": 37702,
+            "latency_ms": 1673.9,
+            "hybrid_ms": 132.48959998600185,
+            "rerank_ms": 223.22660000645556,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 4.1
+          },
+          "B": {
+            "top1_score": 0.31835437,
+            "top1_chunk_id": 38752,
+            "latency_ms": 139.9
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 38752,
+            "latency_ms": 99.3
+          },
+          "D": {
+            "top1_score": 0.0010397839359939098,
+            "top1_chunk_id": 39032,
+            "latency_ms": 1684.4,
+            "hybrid_ms": 124.65620000148192,
+            "rerank_ms": 267.23229998606257,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.2
+          },
+          "B": {
+            "top1_score": 0.3421741,
+            "top1_chunk_id": 41063,
+            "latency_ms": 114.6
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 41063,
+            "latency_ms": 129.2
+          },
+          "D": {
+            "top1_score": 0.0028641337994486094,
+            "top1_chunk_id": 41063,
+            "latency_ms": 1625.4,
+            "hybrid_ms": 123.22790001053363,
+            "rerank_ms": 242.91660002199933,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": 9.438924132249802,
+            "top1_chunk_id": 41549,
+            "latency_ms": 5.8
+          },
+          "B": {
+            "top1_score": 0.31037593,
+            "top1_chunk_id": 41582,
+            "latency_ms": 119.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 41549,
+            "latency_ms": 151.2
+          },
+          "D": {
+            "top1_score": 0.0019857792649418116,
+            "top1_chunk_id": 41415,
+            "latency_ms": 1841.1,
+            "hybrid_ms": 123.73039999511093,
+            "rerank_ms": 228.8164999918081,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.6
+          },
+          "B": {
+            "top1_score": 0.34925532,
+            "top1_chunk_id": 43646,
+            "latency_ms": 120.5
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 43646,
+            "latency_ms": 133.4
+          },
+          "D": {
+            "top1_score": 0.001501323189586401,
+            "top1_chunk_id": 43643,
+            "latency_ms": 1778.6,
+            "hybrid_ms": 125.67779998062178,
+            "rerank_ms": 209.33350000996143,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.3
+          },
+          "B": {
+            "top1_score": 0.410698,
+            "top1_chunk_id": 45679,
+            "latency_ms": 119.4
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 45679,
+            "latency_ms": 133.1
+          },
+          "D": {
+            "top1_score": 0.03591146320104599,
+            "top1_chunk_id": 45680,
+            "latency_ms": 1462.2,
+            "hybrid_ms": 148.53090001270175,
+            "rerank_ms": 212.8417000058107,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.2
+          },
+          "B": {
+            "top1_score": 0.3490638,
+            "top1_chunk_id": 47542,
+            "latency_ms": 132.9
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 47542,
+            "latency_ms": 133.6
+          },
+          "D": {
+            "top1_score": 0.009481350891292095,
+            "top1_chunk_id": 47716,
+            "latency_ms": 1556.3,
+            "hybrid_ms": 119.14970001089387,
+            "rerank_ms": 258.7414000008721,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 5.9
+          },
+          "B": {
+            "top1_score": 0.30952847,
+            "top1_chunk_id": 49623,
+            "latency_ms": 120.2
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 49623,
+            "latency_ms": 265.9
+          },
+          "D": {
+            "top1_score": 0.0016983002424240112,
+            "top1_chunk_id": 49290,
+            "latency_ms": 1449.9,
+            "hybrid_ms": 128.6031999916304,
+            "rerank_ms": 245.83410000195727,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.1
+          },
+          "B": {
+            "top1_score": 0.3479157,
+            "top1_chunk_id": 51290,
+            "latency_ms": 118.4
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 51290,
+            "latency_ms": 129.4
+          },
+          "D": {
+            "top1_score": 0.00036104099126532674,
+            "top1_chunk_id": 51290,
+            "latency_ms": 1641.6,
+            "hybrid_ms": 127.99049998284318,
+            "rerank_ms": 255.85859999409877,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        }
+      }
+    },
+    {
+      "id": "qa-024",
+      "category": "无答案",
+      "query": "量子比特和经典比特的区别是什么？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": 7.855023830835297,
+            "top1_chunk_id": 31823,
+            "latency_ms": 3.6
+          },
+          "B": {
+            "top1_score": 0.42706734,
+            "top1_chunk_id": 31981,
+            "latency_ms": 103.8
+          },
+          "C": {
+            "top1_score": 0.030330882352941176,
+            "top1_chunk_id": 31980,
+            "latency_ms": 86.1
+          },
+          "D": {
+            "top1_score": 0.01173433382064104,
+            "top1_chunk_id": 31823,
+            "latency_ms": 1488.0,
+            "hybrid_ms": 133.12589999986812,
+            "rerank_ms": 219.62899999925867,
+            "degraded": false,
+            "rrf_top_score": 0.030834914611005692
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": 5.109645221161337,
+            "top1_chunk_id": 33300,
+            "latency_ms": 3.1
+          },
+          "B": {
+            "top1_score": 0.3908707,
+            "top1_chunk_id": 34128,
+            "latency_ms": 126.5
+          },
+          "C": {
+            "top1_score": 0.03021353930031804,
+            "top1_chunk_id": 34074,
+            "latency_ms": 131.0
+          },
+          "D": {
+            "top1_score": 0.085146464407444,
+            "top1_chunk_id": 33485,
+            "latency_ms": 1603.8,
+            "hybrid_ms": 115.22589999367483,
+            "rerank_ms": 221.4869000017643,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": 6.617939598168249,
+            "top1_chunk_id": 35674,
+            "latency_ms": 3.6
+          },
+          "B": {
+            "top1_score": 0.40856868,
+            "top1_chunk_id": 36881,
+            "latency_ms": 124.8
+          },
+          "C": {
+            "top1_score": 0.030834914611005692,
+            "top1_chunk_id": 36918,
+            "latency_ms": 135.4
+          },
+          "D": {
+            "top1_score": 0.004200468305498362,
+            "top1_chunk_id": 36627,
+            "latency_ms": 1993.9,
+            "hybrid_ms": 154.2722000158392,
+            "rerank_ms": 212.90339998085983,
+            "degraded": false,
+            "rrf_top_score": 0.031099324975891997
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": 7.852214662068351,
+            "top1_chunk_id": 37546,
+            "latency_ms": 3.7
+          },
+          "B": {
+            "top1_score": 0.38106793,
+            "top1_chunk_id": 37537,
+            "latency_ms": 134.9
+          },
+          "C": {
+            "top1_score": 0.029418126757516764,
+            "top1_chunk_id": 37547,
+            "latency_ms": 131.6
+          },
+          "D": {
+            "top1_score": 0.004403629805892706,
+            "top1_chunk_id": 37897,
+            "latency_ms": 1695.0,
+            "hybrid_ms": 123.4487000037916,
+            "rerank_ms": 342.731000011554,
+            "degraded": false,
+            "rrf_top_score": 0.02715098147128967
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": 6.583302393751806,
+            "top1_chunk_id": 39162,
+            "latency_ms": 3.9
+          },
+          "B": {
+            "top1_score": 0.38489628,
+            "top1_chunk_id": 39407,
+            "latency_ms": 118.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 39162,
+            "latency_ms": 90.4
+          },
+          "D": {
+            "top1_score": 0.002386882435530424,
+            "top1_chunk_id": 39562,
+            "latency_ms": 1696.6,
+            "hybrid_ms": 115.13420002302155,
+            "rerank_ms": 221.11720000975765,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": 5.706402686322331,
+            "top1_chunk_id": 40975,
+            "latency_ms": 3.7
+          },
+          "B": {
+            "top1_score": 0.43181002,
+            "top1_chunk_id": 40526,
+            "latency_ms": 125.2
+          },
+          "C": {
+            "top1_score": 0.028949545078577336,
+            "top1_chunk_id": 40352,
+            "latency_ms": 153.2
+          },
+          "D": {
+            "top1_score": 0.030897991731762886,
+            "top1_chunk_id": 41017,
+            "latency_ms": 1437.7,
+            "hybrid_ms": 143.20809999480844,
+            "rerank_ms": 209.96720000403002,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": 10.311509772025037,
+            "top1_chunk_id": 41848,
+            "latency_ms": 5.4
+          },
+          "B": {
+            "top1_score": 0.42356357,
+            "top1_chunk_id": 41974,
+            "latency_ms": 119.6
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 41848,
+            "latency_ms": 133.9
+          },
+          "D": {
+            "top1_score": 0.002683717990294099,
+            "top1_chunk_id": 41848,
+            "latency_ms": 1447.4,
+            "hybrid_ms": 122.69370001740754,
+            "rerank_ms": 244.8887999926228,
+            "degraded": false,
+            "rrf_top_score": 0.030886196246139225
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": 6.299375272576757,
+            "top1_chunk_id": 43716,
+            "latency_ms": 3.6
+          },
+          "B": {
+            "top1_score": 0.40864375,
+            "top1_chunk_id": 43359,
+            "latency_ms": 132.1
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 43359,
+            "latency_ms": 134.1
+          },
+          "D": {
+            "top1_score": 0.003016064641997218,
+            "top1_chunk_id": 43331,
+            "latency_ms": 1564.4,
+            "hybrid_ms": 119.68669999623671,
+            "rerank_ms": 214.16950001730584,
+            "degraded": false,
+            "rrf_top_score": 0.029551337359792925
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": 8.618387797589552,
+            "top1_chunk_id": 45711,
+            "latency_ms": 3.0
+          },
+          "B": {
+            "top1_score": 0.37742618,
+            "top1_chunk_id": 45738,
+            "latency_ms": 101.0
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 45711,
+            "latency_ms": 131.2
+          },
+          "D": {
+            "top1_score": 0.0028320930432528257,
+            "top1_chunk_id": 44999,
+            "latency_ms": 1467.2,
+            "hybrid_ms": 115.33589998725802,
+            "rerank_ms": 218.83259998867288,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": 11.475866754380954,
+            "top1_chunk_id": 46966,
+            "latency_ms": 3.5
+          },
+          "B": {
+            "top1_score": 0.37117422,
+            "top1_chunk_id": 47459,
+            "latency_ms": 145.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 46966,
+            "latency_ms": 132.2
+          },
+          "D": {
+            "top1_score": 0.0008597956039011478,
+            "top1_chunk_id": 47090,
+            "latency_ms": 1362.1,
+            "hybrid_ms": 116.00390000967309,
+            "rerank_ms": 243.45829998492263,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": 20.43542703197979,
+            "top1_chunk_id": 49508,
+            "latency_ms": 3.2
+          },
+          "B": {
+            "top1_score": 0.3735068,
+            "top1_chunk_id": 49473,
+            "latency_ms": 135.1
+          },
+          "C": {
+            "top1_score": 0.028985507246376812,
+            "top1_chunk_id": 49124,
+            "latency_ms": 132.3
+          },
+          "D": {
+            "top1_score": 0.0029654104728251696,
+            "top1_chunk_id": 49508,
+            "latency_ms": 1512.3,
+            "hybrid_ms": 122.20899999374524,
+            "rerank_ms": 226.21959997923113,
+            "degraded": false,
+            "rrf_top_score": 0.028381642512077296
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": 7.402534841517481,
+            "top1_chunk_id": 51005,
+            "latency_ms": 4.1
+          },
+          "B": {
+            "top1_score": 0.42091817,
+            "top1_chunk_id": 51135,
+            "latency_ms": 136.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 51005,
+            "latency_ms": 117.6
+          },
+          "D": {
+            "top1_score": 0.010338090360164642,
+            "top1_chunk_id": 51005,
+            "latency_ms": 1491.4,
+            "hybrid_ms": 103.47030000411905,
+            "rerank_ms": 217.00930001679808,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        }
+      }
+    },
+    {
+      "id": "qa-025",
+      "category": "无答案",
+      "query": "光合作用的化学反应方程式是什么？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.3
+          },
+          "B": {
+            "top1_score": 0.31137127,
+            "top1_chunk_id": 31905,
+            "latency_ms": 118.5
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 31905,
+            "latency_ms": 101.5
+          },
+          "D": {
+            "top1_score": 0.1963593065738678,
+            "top1_chunk_id": 31691,
+            "latency_ms": 1542.5,
+            "hybrid_ms": 103.7009000137914,
+            "rerank_ms": 209.01199997751974,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.7
+          },
+          "B": {
+            "top1_score": 0.25088698,
+            "top1_chunk_id": 33813,
+            "latency_ms": 137.3
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 33813,
+            "latency_ms": 132.6
+          },
+          "D": {
+            "top1_score": 0.02124117501080036,
+            "top1_chunk_id": 34115,
+            "latency_ms": 1396.0,
+            "hybrid_ms": 139.19499999610707,
+            "rerank_ms": 214.74830000079237,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.0
+          },
+          "B": {
+            "top1_score": 0.31562328,
+            "top1_chunk_id": 35660,
+            "latency_ms": 167.3
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 35660,
+            "latency_ms": 131.6
+          },
+          "D": {
+            "top1_score": 0.26555851101875305,
+            "top1_chunk_id": 35689,
+            "latency_ms": 1496.2,
+            "hybrid_ms": 93.73970000888221,
+            "rerank_ms": 250.25419998564757,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": 5.996481878637847,
+            "top1_chunk_id": 37530,
+            "latency_ms": 3.5
+          },
+          "B": {
+            "top1_score": 0.31608254,
+            "top1_chunk_id": 37539,
+            "latency_ms": 119.6
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 37530,
+            "latency_ms": 118.2
+          },
+          "D": {
+            "top1_score": 0.0899755209684372,
+            "top1_chunk_id": 37790,
+            "latency_ms": 1386.6,
+            "hybrid_ms": 135.89459998183884,
+            "rerank_ms": 223.57679999549873,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 4.5
+          },
+          "B": {
+            "top1_score": 0.33124578,
+            "top1_chunk_id": 39568,
+            "latency_ms": 124.3
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 39568,
+            "latency_ms": 97.7
+          },
+          "D": {
+            "top1_score": 0.7941086292266846,
+            "top1_chunk_id": 39664,
+            "latency_ms": 1390.2,
+            "hybrid_ms": 127.01240001479164,
+            "rerank_ms": 223.37570000672713,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 4.7
+          },
+          "B": {
+            "top1_score": 0.32453403,
+            "top1_chunk_id": 40938,
+            "latency_ms": 122.5
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 40938,
+            "latency_ms": 130.9
+          },
+          "D": {
+            "top1_score": 0.07850630581378937,
+            "top1_chunk_id": 40334,
+            "latency_ms": 1360.1,
+            "hybrid_ms": 124.78419998660684,
+            "rerank_ms": 222.6002000097651,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": 5.608876611404142,
+            "top1_chunk_id": 41551,
+            "latency_ms": 4.3
+          },
+          "B": {
+            "top1_score": 0.4023819,
+            "top1_chunk_id": 41567,
+            "latency_ms": 103.8
+          },
+          "C": {
+            "top1_score": 0.03252247488101534,
+            "top1_chunk_id": 41551,
+            "latency_ms": 118.0
+          },
+          "D": {
+            "top1_score": 0.4114176332950592,
+            "top1_chunk_id": 41533,
+            "latency_ms": 2386.0,
+            "hybrid_ms": 125.64700000802986,
+            "rerank_ms": 220.36900001694448,
+            "degraded": false,
+            "rrf_top_score": 0.03177805800756621
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 4.6
+          },
+          "B": {
+            "top1_score": 0.26958346,
+            "top1_chunk_id": 43187,
+            "latency_ms": 120.6
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 43187,
+            "latency_ms": 123.7
+          },
+          "D": {
+            "top1_score": 0.16260477900505066,
+            "top1_chunk_id": 43395,
+            "latency_ms": 1991.2,
+            "hybrid_ms": 118.03080001845956,
+            "rerank_ms": 210.9585000143852,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 4.0
+          },
+          "B": {
+            "top1_score": 0.27081078,
+            "top1_chunk_id": 45551,
+            "latency_ms": 119.4
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 45551,
+            "latency_ms": 130.4
+          },
+          "D": {
+            "top1_score": 0.24453885853290558,
+            "top1_chunk_id": 45030,
+            "latency_ms": 2185.2,
+            "hybrid_ms": 125.81559998216107,
+            "rerank_ms": 200.60640000156127,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.3
+          },
+          "B": {
+            "top1_score": 0.28050017,
+            "top1_chunk_id": 47615,
+            "latency_ms": 146.8
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 47615,
+            "latency_ms": 114.6
+          },
+          "D": {
+            "top1_score": 0.0724078118801117,
+            "top1_chunk_id": 47200,
+            "latency_ms": 1697.3,
+            "hybrid_ms": 124.29529998917133,
+            "rerank_ms": 213.02530000684783,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.0
+          },
+          "B": {
+            "top1_score": 0.30453196,
+            "top1_chunk_id": 49439,
+            "latency_ms": 114.4
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 49439,
+            "latency_ms": 103.6
+          },
+          "D": {
+            "top1_score": 0.1962176114320755,
+            "top1_chunk_id": 49286,
+            "latency_ms": 1725.6,
+            "hybrid_ms": 107.34560000128113,
+            "rerank_ms": 224.73360001458786,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 5.1
+          },
+          "B": {
+            "top1_score": 0.31163418,
+            "top1_chunk_id": 50991,
+            "latency_ms": 128.2
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 50991,
+            "latency_ms": 126.2
+          },
+          "D": {
+            "top1_score": 0.5442637801170349,
+            "top1_chunk_id": 50873,
+            "latency_ms": 2117.4,
+            "hybrid_ms": 110.68519999389537,
+            "rerank_ms": 249.3082000000868,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        }
+      }
+    },
+    {
+      "id": "qa-046",
+      "category": "无答案",
+      "query": "如何解决 git 的分支合并冲突？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": 12.144005557601883,
+            "top1_chunk_id": 31865,
+            "latency_ms": 3.6
+          },
+          "B": {
+            "top1_score": 0.47973514,
+            "top1_chunk_id": 31975,
+            "latency_ms": 108.7
+          },
+          "C": {
+            "top1_score": 0.02964426877470356,
+            "top1_chunk_id": 31767,
+            "latency_ms": 115.5
+          },
+          "D": {
+            "top1_score": 0.0073627931997179985,
+            "top1_chunk_id": 31976,
+            "latency_ms": 1543.3,
+            "hybrid_ms": 100.83969999686815,
+            "rerank_ms": 226.19839999242686,
+            "degraded": false,
+            "rrf_top_score": 0.02900988017658188
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": 7.91451895327979,
+            "top1_chunk_id": 33281,
+            "latency_ms": 3.6
+          },
+          "B": {
+            "top1_score": 0.45933235,
+            "top1_chunk_id": 34031,
+            "latency_ms": 138.3
+          },
+          "C": {
+            "top1_score": 0.03252247488101534,
+            "top1_chunk_id": 34031,
+            "latency_ms": 134.7
+          },
+          "D": {
+            "top1_score": 0.029327180236577988,
+            "top1_chunk_id": 34029,
+            "latency_ms": 1429.3,
+            "hybrid_ms": 110.1314999978058,
+            "rerank_ms": 214.88709998084232,
+            "degraded": false,
+            "rrf_top_score": 0.031024531024531024
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": 6.31277670250272,
+            "top1_chunk_id": 35619,
+            "latency_ms": 4.5
+          },
+          "B": {
+            "top1_score": 0.51246417,
+            "top1_chunk_id": 36369,
+            "latency_ms": 132.3
+          },
+          "C": {
+            "top1_score": 0.029906956136464335,
+            "top1_chunk_id": 36369,
+            "latency_ms": 116.4
+          },
+          "D": {
+            "top1_score": 0.03719824180006981,
+            "top1_chunk_id": 36750,
+            "latency_ms": 1620.2,
+            "hybrid_ms": 139.1783999861218,
+            "rerank_ms": 225.58200001367368,
+            "degraded": false,
+            "rrf_top_score": 0.03128054740957967
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": 12.271876631711963,
+            "top1_chunk_id": 37797,
+            "latency_ms": 3.7
+          },
+          "B": {
+            "top1_score": 0.48639745,
+            "top1_chunk_id": 37797,
+            "latency_ms": 123.9
+          },
+          "C": {
+            "top1_score": 0.03278688524590164,
+            "top1_chunk_id": 37797,
+            "latency_ms": 151.0
+          },
+          "D": {
+            "top1_score": 0.01723245345056057,
+            "top1_chunk_id": 37654,
+            "latency_ms": 1563.1,
+            "hybrid_ms": 131.07790000503883,
+            "rerank_ms": 328.79090000642464,
+            "degraded": false,
+            "rrf_top_score": 0.03278688524590164
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": 11.592864871388924,
+            "top1_chunk_id": 39112,
+            "latency_ms": 2.6
+          },
+          "B": {
+            "top1_score": 0.4915663,
+            "top1_chunk_id": 39112,
+            "latency_ms": 103.9
+          },
+          "C": {
+            "top1_score": 0.03278688524590164,
+            "top1_chunk_id": 39112,
+            "latency_ms": 131.5
+          },
+          "D": {
+            "top1_score": 0.04061288386583328,
+            "top1_chunk_id": 39114,
+            "latency_ms": 1404.2,
+            "hybrid_ms": 122.58589998236857,
+            "rerank_ms": 217.44140001828782,
+            "degraded": false,
+            "rrf_top_score": 0.03252247488101534
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": 12.245203600879428,
+            "top1_chunk_id": 40952,
+            "latency_ms": 4.4
+          },
+          "B": {
+            "top1_score": 0.52662575,
+            "top1_chunk_id": 40951,
+            "latency_ms": 124.0
+          },
+          "C": {
+            "top1_score": 0.03177805800756621,
+            "top1_chunk_id": 40952,
+            "latency_ms": 118.0
+          },
+          "D": {
+            "top1_score": 0.34072065353393555,
+            "top1_chunk_id": 40961,
+            "latency_ms": 1518.1,
+            "hybrid_ms": 105.72079999838024,
+            "rerank_ms": 238.0099000001792,
+            "degraded": false,
+            "rrf_top_score": 0.0304147465437788
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": 9.430775691077113,
+            "top1_chunk_id": 42131,
+            "latency_ms": 4.6
+          },
+          "B": {
+            "top1_score": 0.4895862,
+            "top1_chunk_id": 41773,
+            "latency_ms": 123.4
+          },
+          "C": {
+            "top1_score": 0.031754032258064516,
+            "top1_chunk_id": 41760,
+            "latency_ms": 121.5
+          },
+          "D": {
+            "top1_score": 0.05913040414452553,
+            "top1_chunk_id": 41773,
+            "latency_ms": 1538.2,
+            "hybrid_ms": 148.5355999902822,
+            "rerank_ms": 222.28280000854284,
+            "degraded": false,
+            "rrf_top_score": 0.031754032258064516
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": 9.702068751704783,
+            "top1_chunk_id": 43016,
+            "latency_ms": 5.2
+          },
+          "B": {
+            "top1_score": 0.4501808,
+            "top1_chunk_id": 43747,
+            "latency_ms": 119.2
+          },
+          "C": {
+            "top1_score": 0.030158730158730156,
+            "top1_chunk_id": 43936,
+            "latency_ms": 154.9
+          },
+          "D": {
+            "top1_score": 0.10318052768707275,
+            "top1_chunk_id": 43506,
+            "latency_ms": 1984.8,
+            "hybrid_ms": 220.9576000168454,
+            "rerank_ms": 307.2386000130791,
+            "degraded": false,
+            "rrf_top_score": 0.030798389007344232
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": 10.029395319978216,
+            "top1_chunk_id": 45750,
+            "latency_ms": 5.1
+          },
+          "B": {
+            "top1_score": 0.4474514,
+            "top1_chunk_id": 45799,
+            "latency_ms": 123.4
+          },
+          "C": {
+            "top1_score": 0.030621785881252923,
+            "top1_chunk_id": 45753,
+            "latency_ms": 117.4
+          },
+          "D": {
+            "top1_score": 0.19315078854560852,
+            "top1_chunk_id": 45753,
+            "latency_ms": 1678.3,
+            "hybrid_ms": 120.57470000581816,
+            "rerank_ms": 228.0529999989085,
+            "degraded": false,
+            "rrf_top_score": 0.0304147465437788
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": 6.949958209903155,
+            "top1_chunk_id": 47407,
+            "latency_ms": 4.4
+          },
+          "B": {
+            "top1_score": 0.4634694,
+            "top1_chunk_id": 47499,
+            "latency_ms": 151.8
+          },
+          "C": {
+            "top1_score": 0.03177805800756621,
+            "top1_chunk_id": 47407,
+            "latency_ms": 113.4
+          },
+          "D": {
+            "top1_score": 0.05744268000125885,
+            "top1_chunk_id": 47371,
+            "latency_ms": 1841.2,
+            "hybrid_ms": 124.8051000002306,
+            "rerank_ms": 222.75539999827743,
+            "degraded": false,
+            "rrf_top_score": 0.03036576949620428
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": 9.868344488516964,
+            "top1_chunk_id": 48793,
+            "latency_ms": 4.2
+          },
+          "B": {
+            "top1_score": 0.49636018,
+            "top1_chunk_id": 49512,
+            "latency_ms": 137.8
+          },
+          "C": {
+            "top1_score": 0.03225806451612903,
+            "top1_chunk_id": 49576,
+            "latency_ms": 133.1
+          },
+          "D": {
+            "top1_score": 0.01922384463250637,
+            "top1_chunk_id": 49513,
+            "latency_ms": 1708.8,
+            "hybrid_ms": 142.90640002582222,
+            "rerank_ms": 260.4657000047155,
+            "degraded": false,
+            "rrf_top_score": 0.03125
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": 7.050621370867882,
+            "top1_chunk_id": 51289,
+            "latency_ms": 4.0
+          },
+          "B": {
+            "top1_score": 0.48468626,
+            "top1_chunk_id": 51400,
+            "latency_ms": 121.7
+          },
+          "C": {
+            "top1_score": 0.03055037313432836,
+            "top1_chunk_id": 51271,
+            "latency_ms": 116.6
+          },
+          "D": {
+            "top1_score": 0.14038676023483276,
+            "top1_chunk_id": 51330,
+            "latency_ms": 1983.1,
+            "hybrid_ms": 121.16320000495762,
+            "rerank_ms": 232.83660001470707,
+            "degraded": false,
+            "rrf_top_score": 0.032018442622950824
+          }
+        }
+      }
+    },
+    {
+      "id": "qa-047",
+      "category": "无答案",
+      "query": "比特币挖矿的原理是什么？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": 5.9950375951766315,
+            "top1_chunk_id": 32256,
+            "latency_ms": 3.9
+          },
+          "B": {
+            "top1_score": 0.39019325,
+            "top1_chunk_id": 31969,
+            "latency_ms": 126.5
+          },
+          "C": {
+            "top1_score": 0.03225806451612903,
+            "top1_chunk_id": 32161,
+            "latency_ms": 117.1
+          },
+          "D": {
+            "top1_score": 0.01126004196703434,
+            "top1_chunk_id": 32112,
+            "latency_ms": 1816.6,
+            "hybrid_ms": 107.76889999397099,
+            "rerank_ms": 216.38160001020879,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": 8.617862169324153,
+            "top1_chunk_id": 34438,
+            "latency_ms": 4.0
+          },
+          "B": {
+            "top1_score": 0.39189848,
+            "top1_chunk_id": 33278,
+            "latency_ms": 116.8
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 33278,
+            "latency_ms": 130.9
+          },
+          "D": {
+            "top1_score": 0.013197150081396103,
+            "top1_chunk_id": 33278,
+            "latency_ms": 1471.4,
+            "hybrid_ms": 134.19289997546002,
+            "rerank_ms": 221.71650000382215,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": 7.031745650077885,
+            "top1_chunk_id": 35645,
+            "latency_ms": 4.3
+          },
+          "B": {
+            "top1_score": 0.43370903,
+            "top1_chunk_id": 36374,
+            "latency_ms": 156.1
+          },
+          "C": {
+            "top1_score": 0.03131881575727918,
+            "top1_chunk_id": 35645,
+            "latency_ms": 148.5
+          },
+          "D": {
+            "top1_score": 0.03035491332411766,
+            "top1_chunk_id": 36374,
+            "latency_ms": 2837.8,
+            "hybrid_ms": 122.49399998108856,
+            "rerank_ms": 251.36399999610148,
+            "degraded": false,
+            "rrf_top_score": 0.03055037313432836
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": 6.991584432385091,
+            "top1_chunk_id": 37803,
+            "latency_ms": 4.1
+          },
+          "B": {
+            "top1_score": 0.41385436,
+            "top1_chunk_id": 37709,
+            "latency_ms": 125.0
+          },
+          "C": {
+            "top1_score": 0.027692895339954164,
+            "top1_chunk_id": 37732,
+            "latency_ms": 118.2
+          },
+          "D": {
+            "top1_score": 0.03153993934392929,
+            "top1_chunk_id": 37659,
+            "latency_ms": 1573.3,
+            "hybrid_ms": 129.46450000163168,
+            "rerank_ms": 240.16560000018217,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": 6.80155617706427,
+            "top1_chunk_id": 38936,
+            "latency_ms": 3.0
+          },
+          "B": {
+            "top1_score": 0.46786442,
+            "top1_chunk_id": 38968,
+            "latency_ms": 125.1
+          },
+          "C": {
+            "top1_score": 0.03252247488101534,
+            "top1_chunk_id": 38936,
+            "latency_ms": 131.8
+          },
+          "D": {
+            "top1_score": 0.38128697872161865,
+            "top1_chunk_id": 38968,
+            "latency_ms": 1595.9,
+            "hybrid_ms": 109.14090002188459,
+            "rerank_ms": 215.0279000052251,
+            "degraded": false,
+            "rrf_top_score": 0.032266458495966696
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": 4.977802992414512,
+            "top1_chunk_id": 40299,
+            "latency_ms": 2.2
+          },
+          "B": {
+            "top1_score": 0.41230053,
+            "top1_chunk_id": 40536,
+            "latency_ms": 126.4
+          },
+          "C": {
+            "top1_score": 0.030621785881252923,
+            "top1_chunk_id": 40549,
+            "latency_ms": 123.6
+          },
+          "D": {
+            "top1_score": 0.05178050324320793,
+            "top1_chunk_id": 40622,
+            "latency_ms": 1594.2,
+            "hybrid_ms": 129.39400001778267,
+            "rerank_ms": 307.9520999745,
+            "degraded": false,
+            "rrf_top_score": 0.02878726010616578
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": 8.991145345298698,
+            "top1_chunk_id": 41848,
+            "latency_ms": 3.4
+          },
+          "B": {
+            "top1_score": 0.42595002,
+            "top1_chunk_id": 41480,
+            "latency_ms": 133.3
+          },
+          "C": {
+            "top1_score": 0.03252247488101534,
+            "top1_chunk_id": 41848,
+            "latency_ms": 103.4
+          },
+          "D": {
+            "top1_score": 0.02876630797982216,
+            "top1_chunk_id": 41848,
+            "latency_ms": 1582.4,
+            "hybrid_ms": 143.18340001045726,
+            "rerank_ms": 234.75030000554398,
+            "degraded": false,
+            "rrf_top_score": 0.032266458495966696
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": 9.118534725283,
+            "top1_chunk_id": 43871,
+            "latency_ms": 2.3
+          },
+          "B": {
+            "top1_score": 0.4133466,
+            "top1_chunk_id": 43722,
+            "latency_ms": 112.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 43722,
+            "latency_ms": 118.1
+          },
+          "D": {
+            "top1_score": 0.07360345125198364,
+            "top1_chunk_id": 43759,
+            "latency_ms": 1449.8,
+            "hybrid_ms": 119.51180000323802,
+            "rerank_ms": 218.53230000124313,
+            "degraded": false,
+            "rrf_top_score": 0.027443609022556388
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": 5.336806419469848,
+            "top1_chunk_id": 45517,
+            "latency_ms": 3.3
+          },
+          "B": {
+            "top1_score": 0.36096704,
+            "top1_chunk_id": 44972,
+            "latency_ms": 130.6
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 44972,
+            "latency_ms": 101.2
+          },
+          "D": {
+            "top1_score": 0.017270084470510483,
+            "top1_chunk_id": 45550,
+            "latency_ms": 2362.9,
+            "hybrid_ms": 119.22110000159591,
+            "rerank_ms": 224.21710001071915,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": 5.737933377190477,
+            "top1_chunk_id": 46966,
+            "latency_ms": 2.6
+          },
+          "B": {
+            "top1_score": 0.41528612,
+            "top1_chunk_id": 47851,
+            "latency_ms": 116.1
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 46966,
+            "latency_ms": 100.4
+          },
+          "D": {
+            "top1_score": 0.040327489376068115,
+            "top1_chunk_id": 47563,
+            "latency_ms": 1550.0,
+            "hybrid_ms": 145.7620000001043,
+            "rerank_ms": 231.55060000135563,
+            "degraded": false,
+            "rrf_top_score": 0.027650648360030512
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": 10.217713515989894,
+            "top1_chunk_id": 49508,
+            "latency_ms": 3.1
+          },
+          "B": {
+            "top1_score": 0.38192323,
+            "top1_chunk_id": 49782,
+            "latency_ms": 146.5
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 49508,
+            "latency_ms": 114.3
+          },
+          "D": {
+            "top1_score": 0.0359935462474823,
+            "top1_chunk_id": 49795,
+            "latency_ms": 1454.0,
+            "hybrid_ms": 144.9789000034798,
+            "rerank_ms": 217.4644999904558,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": 6.617076100209109,
+            "top1_chunk_id": 50894,
+            "latency_ms": 2.3
+          },
+          "B": {
+            "top1_score": 0.419592,
+            "top1_chunk_id": 50882,
+            "latency_ms": 129.0
+          },
+          "C": {
+            "top1_score": 0.02976190476190476,
+            "top1_chunk_id": 51362,
+            "latency_ms": 117.9
+          },
+          "D": {
+            "top1_score": 0.07071492075920105,
+            "top1_chunk_id": 51403,
+            "latency_ms": 1945.7,
+            "hybrid_ms": 121.04860000545159,
+            "rerank_ms": 362.2507000109181,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        }
+      }
+    },
+    {
+      "id": "qa-048",
+      "category": "无答案",
+      "query": "第二次世界大战是哪一年爆发的？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.7
+          },
+          "B": {
+            "top1_score": 0.35378104,
+            "top1_chunk_id": 32227,
+            "latency_ms": 130.2
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 32227,
+            "latency_ms": 119.0
+          },
+          "D": {
+            "top1_score": 0.026964958757162094,
+            "top1_chunk_id": 31759,
+            "latency_ms": 1490.3,
+            "hybrid_ms": 87.07330000470392,
+            "rerank_ms": 209.16779999970458,
+            "degraded": false,
+            "rrf_top_score": 0.030017921146953404
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 5.3
+          },
+          "B": {
+            "top1_score": 0.29170728,
+            "top1_chunk_id": 33250,
+            "latency_ms": 120.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 33250,
+            "latency_ms": 117.4
+          },
+          "D": {
+            "top1_score": 0.022476520389318466,
+            "top1_chunk_id": 33480,
+            "latency_ms": 1990.5,
+            "hybrid_ms": 135.96109999343753,
+            "rerank_ms": 225.05029998137616,
+            "degraded": false,
+            "rrf_top_score": 0.031054405392392875
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 6.4
+          },
+          "B": {
+            "top1_score": 0.29951575,
+            "top1_chunk_id": 36580,
+            "latency_ms": 120.2
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 36580,
+            "latency_ms": 118.1
+          },
+          "D": {
+            "top1_score": 0.009902906604111195,
+            "top1_chunk_id": 36828,
+            "latency_ms": 1575.6,
+            "hybrid_ms": 134.32510002166964,
+            "rerank_ms": 261.63990001077764,
+            "degraded": false,
+            "rrf_top_score": 0.029273504273504274
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.8
+          },
+          "B": {
+            "top1_score": 0.30242294,
+            "top1_chunk_id": 38144,
+            "latency_ms": 125.9
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 38144,
+            "latency_ms": 109.7
+          },
+          "D": {
+            "top1_score": 0.008498097769916058,
+            "top1_chunk_id": 37415,
+            "latency_ms": 1784.3,
+            "hybrid_ms": 135.79120000940748,
+            "rerank_ms": 300.4892999888398,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.7
+          },
+          "B": {
+            "top1_score": 0.2871737,
+            "top1_chunk_id": 39610,
+            "latency_ms": 127.0
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 39610,
+            "latency_ms": 134.1
+          },
+          "D": {
+            "top1_score": 0.00015171038103289902,
+            "top1_chunk_id": 39606,
+            "latency_ms": 1837.3,
+            "hybrid_ms": 121.79490001290105,
+            "rerank_ms": 237.5606000132393,
+            "degraded": false,
+            "rrf_top_score": 0.027783137179239824
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.3
+          },
+          "B": {
+            "top1_score": 0.33185905,
+            "top1_chunk_id": 40197,
+            "latency_ms": 145.6
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 40197,
+            "latency_ms": 131.6
+          },
+          "D": {
+            "top1_score": 0.019016588106751442,
+            "top1_chunk_id": 40197,
+            "latency_ms": 1505.9,
+            "hybrid_ms": 149.73599999211729,
+            "rerank_ms": 222.2355999983847,
+            "degraded": false,
+            "rrf_top_score": 0.02900988017658188
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 4.5
+          },
+          "B": {
+            "top1_score": 0.28936833,
+            "top1_chunk_id": 41535,
+            "latency_ms": 140.2
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 41535,
+            "latency_ms": 132.9
+          },
+          "D": {
+            "top1_score": 0.007417337968945503,
+            "top1_chunk_id": 41415,
+            "latency_ms": 1808.3,
+            "hybrid_ms": 118.39069999405183,
+            "rerank_ms": 225.90089999721386,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 5.6
+          },
+          "B": {
+            "top1_score": 0.2972226,
+            "top1_chunk_id": 43784,
+            "latency_ms": 119.6
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 43784,
+            "latency_ms": 153.4
+          },
+          "D": {
+            "top1_score": 0.006240720860660076,
+            "top1_chunk_id": 42965,
+            "latency_ms": 1494.7,
+            "hybrid_ms": 122.87419999483973,
+            "rerank_ms": 213.16149999620393,
+            "degraded": false,
+            "rrf_top_score": 0.02564102564102564
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.8
+          },
+          "B": {
+            "top1_score": 0.28959724,
+            "top1_chunk_id": 44888,
+            "latency_ms": 115.5
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 44888,
+            "latency_ms": 134.1
+          },
+          "D": {
+            "top1_score": 0.003601986914873123,
+            "top1_chunk_id": 46236,
+            "latency_ms": 1885.4,
+            "hybrid_ms": 129.31200000457466,
+            "rerank_ms": 217.365599994082,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.7
+          },
+          "B": {
+            "top1_score": 0.30155987,
+            "top1_chunk_id": 46992,
+            "latency_ms": 126.1
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 46992,
+            "latency_ms": 119.0
+          },
+          "D": {
+            "top1_score": 0.0026589520275592804,
+            "top1_chunk_id": 47143,
+            "latency_ms": 2034.5,
+            "hybrid_ms": 117.04829998780042,
+            "rerank_ms": 248.7449999898672,
+            "degraded": false,
+            "rrf_top_score": 0.03225806451612903
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.7
+          },
+          "B": {
+            "top1_score": 0.3059659,
+            "top1_chunk_id": 48993,
+            "latency_ms": 128.1
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 48993,
+            "latency_ms": 115.6
+          },
+          "D": {
+            "top1_score": 0.0346013605594635,
+            "top1_chunk_id": 48983,
+            "latency_ms": 1373.0,
+            "hybrid_ms": 129.32769997860305,
+            "rerank_ms": 239.67440001433715,
+            "degraded": false,
+            "rrf_top_score": 0.028370221327967807
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.7
+          },
+          "B": {
+            "top1_score": 0.3011917,
+            "top1_chunk_id": 50913,
+            "latency_ms": 123.9
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 50913,
+            "latency_ms": 118.4
+          },
+          "D": {
+            "top1_score": 0.007044680416584015,
+            "top1_chunk_id": 50782,
+            "latency_ms": 1377.1,
+            "hybrid_ms": 137.86360001540743,
+            "rerank_ms": 228.16639998927712,
+            "degraded": false,
+            "rrf_top_score": 0.02821939586645469
+          }
+        }
+      }
+    },
+    {
+      "id": "qa-049",
+      "category": "无答案",
+      "query": "怎么训练猫使用猫砂？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.7
+          },
+          "B": {
+            "top1_score": 0.33551958,
+            "top1_chunk_id": 31903,
+            "latency_ms": 133.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 31903,
+            "latency_ms": 100.1
+          },
+          "D": {
+            "top1_score": 0.004909522831439972,
+            "top1_chunk_id": 31904,
+            "latency_ms": 1566.8,
+            "hybrid_ms": 123.0273999972269,
+            "rerank_ms": 215.83889998146333,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.7
+          },
+          "B": {
+            "top1_score": 0.32733852,
+            "top1_chunk_id": 33552,
+            "latency_ms": 147.8
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 33552,
+            "latency_ms": 118.2
+          },
+          "D": {
+            "top1_score": 0.0012288352008908987,
+            "top1_chunk_id": 33552,
+            "latency_ms": 1387.7,
+            "hybrid_ms": 117.582200007746,
+            "rerank_ms": 206.94539998658001,
+            "degraded": false,
+            "rrf_top_score": 0.028782894736842105
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": 4.657415373819998,
+            "top1_chunk_id": 36863,
+            "latency_ms": 4.8
+          },
+          "B": {
+            "top1_score": 0.35140017,
+            "top1_chunk_id": 35769,
+            "latency_ms": 117.6
+          },
+          "C": {
+            "top1_score": 0.03055037313432836,
+            "top1_chunk_id": 36873,
+            "latency_ms": 123.7
+          },
+          "D": {
+            "top1_score": 0.0032125713769346476,
+            "top1_chunk_id": 35769,
+            "latency_ms": 1472.6,
+            "hybrid_ms": 148.27790000708774,
+            "rerank_ms": 222.75089999311604,
+            "degraded": false,
+            "rrf_top_score": 0.030117753623188408
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": 4.921194377679652,
+            "top1_chunk_id": 37904,
+            "latency_ms": 4.4
+          },
+          "B": {
+            "top1_score": 0.30978465,
+            "top1_chunk_id": 37917,
+            "latency_ms": 122.4
+          },
+          "C": {
+            "top1_score": 0.031754032258064516,
+            "top1_chunk_id": 38042,
+            "latency_ms": 111.1
+          },
+          "D": {
+            "top1_score": 0.0012677074410021305,
+            "top1_chunk_id": 37880,
+            "latency_ms": 1614.2,
+            "hybrid_ms": 118.9373999950476,
+            "rerank_ms": 259.94640000863,
+            "degraded": false,
+            "rrf_top_score": 0.030798389007344232
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": 6.479131647740552,
+            "top1_chunk_id": 39171,
+            "latency_ms": 2.3
+          },
+          "B": {
+            "top1_score": 0.30684042,
+            "top1_chunk_id": 39330,
+            "latency_ms": 102.1
+          },
+          "C": {
+            "top1_score": 0.029051670471052088,
+            "top1_chunk_id": 39330,
+            "latency_ms": 151.6
+          },
+          "D": {
+            "top1_score": 0.002313104923814535,
+            "top1_chunk_id": 38977,
+            "latency_ms": 1567.8,
+            "hybrid_ms": 128.1310000049416,
+            "rerank_ms": 220.096500008367,
+            "degraded": false,
+            "rrf_top_score": 0.030330882352941176
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.7
+          },
+          "B": {
+            "top1_score": 0.27444255,
+            "top1_chunk_id": 40596,
+            "latency_ms": 280.5
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 40596,
+            "latency_ms": 129.1
+          },
+          "D": {
+            "top1_score": 0.000488343823235482,
+            "top1_chunk_id": 40602,
+            "latency_ms": 1594.6,
+            "hybrid_ms": 137.2661999776028,
+            "rerank_ms": 215.97690001362935,
+            "degraded": false,
+            "rrf_top_score": 0.031009615384615385
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": 5.007811819606024,
+            "top1_chunk_id": 42040,
+            "latency_ms": 3.7
+          },
+          "B": {
+            "top1_score": 0.32076555,
+            "top1_chunk_id": 42044,
+            "latency_ms": 119.2
+          },
+          "C": {
+            "top1_score": 0.03252247488101534,
+            "top1_chunk_id": 42044,
+            "latency_ms": 118.4
+          },
+          "D": {
+            "top1_score": 0.004114266484975815,
+            "top1_chunk_id": 42044,
+            "latency_ms": 1656.5,
+            "hybrid_ms": 134.308599983342,
+            "rerank_ms": 274.4255000143312,
+            "degraded": false,
+            "rrf_top_score": 0.030886196246139225
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 2.5
+          },
+          "B": {
+            "top1_score": 0.3775972,
+            "top1_chunk_id": 43624,
+            "latency_ms": 106.7
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 43624,
+            "latency_ms": 134.7
+          },
+          "D": {
+            "top1_score": 0.005346754565834999,
+            "top1_chunk_id": 43624,
+            "latency_ms": 1507.1,
+            "hybrid_ms": 118.53960002190433,
+            "rerank_ms": 205.91089999652468,
+            "degraded": false,
+            "rrf_top_score": 0.028693528693528692
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 5.7
+          },
+          "B": {
+            "top1_score": 0.37355566,
+            "top1_chunk_id": 46020,
+            "latency_ms": 135.2
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 46020,
+            "latency_ms": 150.5
+          },
+          "D": {
+            "top1_score": 0.0020112560596317053,
+            "top1_chunk_id": 46020,
+            "latency_ms": 1553.2,
+            "hybrid_ms": 150.20249999361113,
+            "rerank_ms": 216.9016000116244,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": 5.2843685632785355,
+            "top1_chunk_id": 46963,
+            "latency_ms": 3.9
+          },
+          "B": {
+            "top1_score": 0.32308745,
+            "top1_chunk_id": 47585,
+            "latency_ms": 109.3
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 46963,
+            "latency_ms": 131.6
+          },
+          "D": {
+            "top1_score": 0.00020817387849092484,
+            "top1_chunk_id": 47585,
+            "latency_ms": 1711.1,
+            "hybrid_ms": 175.99909999989904,
+            "rerank_ms": 226.8552999885287,
+            "degraded": false,
+            "rrf_top_score": 0.02938045560996381
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 3.3
+          },
+          "B": {
+            "top1_score": 0.33758065,
+            "top1_chunk_id": 48894,
+            "latency_ms": 106.3
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 48894,
+            "latency_ms": 131.3
+          },
+          "D": {
+            "top1_score": 0.0016194352647289634,
+            "top1_chunk_id": 48894,
+            "latency_ms": 1795.0,
+            "hybrid_ms": 144.50709999073297,
+            "rerank_ms": 211.47030001156963,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": 3.7268130908770463,
+            "top1_chunk_id": 51352,
+            "latency_ms": 2.1
+          },
+          "B": {
+            "top1_score": 0.32732198,
+            "top1_chunk_id": 50831,
+            "latency_ms": 120.2
+          },
+          "C": {
+            "top1_score": 0.03007688828584351,
+            "top1_chunk_id": 51293,
+            "latency_ms": 119.1
+          },
+          "D": {
+            "top1_score": 0.048151466995477676,
+            "top1_chunk_id": 51351,
+            "latency_ms": 1711.3,
+            "hybrid_ms": 112.03009999007918,
+            "rerank_ms": 231.03039999841712,
+            "degraded": false,
+            "rrf_top_score": 0.03057889822595705
+          }
+        }
+      }
+    },
+    {
+      "id": "qa-050",
+      "category": "无答案",
+      "query": "股票的 K 线图应该怎么看？",
+      "rewritten_query": null,
+      "per_kb": {
+        "1110": {
+          "A": {
+            "top1_score": 7.23555533399214,
+            "top1_chunk_id": 31691,
+            "latency_ms": 3.3
+          },
+          "B": {
+            "top1_score": 0.43195558,
+            "top1_chunk_id": 31691,
+            "latency_ms": 95.7
+          },
+          "C": {
+            "top1_score": 0.03278688524590164,
+            "top1_chunk_id": 31691,
+            "latency_ms": 103.8
+          },
+          "D": {
+            "top1_score": 0.0991271585226059,
+            "top1_chunk_id": 31691,
+            "latency_ms": 1723.6,
+            "hybrid_ms": 106.92580000613816,
+            "rerank_ms": 257.0980000018608,
+            "degraded": false,
+            "rrf_top_score": 0.03278688524590164
+          }
+        },
+        "1111": {
+          "A": {
+            "top1_score": 6.511347208360552,
+            "top1_chunk_id": 33286,
+            "latency_ms": 4.6
+          },
+          "B": {
+            "top1_score": 0.39454994,
+            "top1_chunk_id": 33552,
+            "latency_ms": 138.8
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 33286,
+            "latency_ms": 130.4
+          },
+          "D": {
+            "top1_score": 0.06565480679273605,
+            "top1_chunk_id": 33978,
+            "latency_ms": 1607.9,
+            "hybrid_ms": 119.98920000041835,
+            "rerank_ms": 207.3608999780845,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1112": {
+          "A": {
+            "top1_score": 6.2514325764243885,
+            "top1_chunk_id": 35830,
+            "latency_ms": 3.8
+          },
+          "B": {
+            "top1_score": 0.39405465,
+            "top1_chunk_id": 36008,
+            "latency_ms": 139.4
+          },
+          "C": {
+            "top1_score": 0.02964426877470356,
+            "top1_chunk_id": 35667,
+            "latency_ms": 135.3
+          },
+          "D": {
+            "top1_score": 0.24928535521030426,
+            "top1_chunk_id": 36713,
+            "latency_ms": 1726.5,
+            "hybrid_ms": 135.67990000592545,
+            "rerank_ms": 219.88669998245314,
+            "degraded": false,
+            "rrf_top_score": 0.03200204813108039
+          }
+        },
+        "1113": {
+          "A": {
+            "top1_score": 8.198212057502507,
+            "top1_chunk_id": 37539,
+            "latency_ms": 3.4
+          },
+          "B": {
+            "top1_score": 0.43258837,
+            "top1_chunk_id": 37545,
+            "latency_ms": 134.6
+          },
+          "C": {
+            "top1_score": 0.032266458495966696,
+            "top1_chunk_id": 37539,
+            "latency_ms": 118.8
+          },
+          "D": {
+            "top1_score": 0.6440406441688538,
+            "top1_chunk_id": 37984,
+            "latency_ms": 1714.8,
+            "hybrid_ms": 120.89809999451973,
+            "rerank_ms": 220.21870000753552,
+            "degraded": false,
+            "rrf_top_score": 0.030330882352941176
+          }
+        },
+        "1114": {
+          "A": {
+            "top1_score": 6.275556006626833,
+            "top1_chunk_id": 39365,
+            "latency_ms": 2.5
+          },
+          "B": {
+            "top1_score": 0.40400225,
+            "top1_chunk_id": 38912,
+            "latency_ms": 145.0
+          },
+          "C": {
+            "top1_score": 0.02976190476190476,
+            "top1_chunk_id": 38908,
+            "latency_ms": 130.2
+          },
+          "D": {
+            "top1_score": 0.10732170939445496,
+            "top1_chunk_id": 38854,
+            "latency_ms": 1632.0,
+            "hybrid_ms": 114.53079999773763,
+            "rerank_ms": 229.15420000208542,
+            "degraded": false,
+            "rrf_top_score": 0.029513888888888888
+          }
+        },
+        "1115": {
+          "A": {
+            "top1_score": 7.5804206850065725,
+            "top1_chunk_id": 40592,
+            "latency_ms": 2.6
+          },
+          "B": {
+            "top1_score": 0.4052592,
+            "top1_chunk_id": 40432,
+            "latency_ms": 152.7
+          },
+          "C": {
+            "top1_score": 0.03252247488101534,
+            "top1_chunk_id": 40592,
+            "latency_ms": 151.2
+          },
+          "D": {
+            "top1_score": 0.17072920501232147,
+            "top1_chunk_id": 40949,
+            "latency_ms": 1434.9,
+            "hybrid_ms": 127.45100000756793,
+            "rerank_ms": 217.9510999994818,
+            "degraded": false,
+            "rrf_top_score": 0.03177805800756621
+          }
+        },
+        "1116": {
+          "A": {
+            "top1_score": 5.622154125131933,
+            "top1_chunk_id": 41544,
+            "latency_ms": 4.2
+          },
+          "B": {
+            "top1_score": 0.3958443,
+            "top1_chunk_id": 41895,
+            "latency_ms": 127.5
+          },
+          "C": {
+            "top1_score": 0.029138513513513514,
+            "top1_chunk_id": 41779,
+            "latency_ms": 131.9
+          },
+          "D": {
+            "top1_score": 0.3724912703037262,
+            "top1_chunk_id": 41779,
+            "latency_ms": 2001.0,
+            "hybrid_ms": 136.28269999753684,
+            "rerank_ms": 216.71969999442808,
+            "degraded": false,
+            "rrf_top_score": 0.03200204813108039
+          }
+        },
+        "1126": {
+          "A": {
+            "top1_score": 5.0106220301522075,
+            "top1_chunk_id": 43354,
+            "latency_ms": 3.0
+          },
+          "B": {
+            "top1_score": 0.3718604,
+            "top1_chunk_id": 43187,
+            "latency_ms": 128.3
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 43187,
+            "latency_ms": 119.1
+          },
+          "D": {
+            "top1_score": 0.06015220656991005,
+            "top1_chunk_id": 43138,
+            "latency_ms": 1654.8,
+            "hybrid_ms": 113.41029999312013,
+            "rerank_ms": 221.8132000125479,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1127": {
+          "A": {
+            "top1_score": null,
+            "top1_chunk_id": null,
+            "latency_ms": 5.1
+          },
+          "B": {
+            "top1_score": 0.41782337,
+            "top1_chunk_id": 45610,
+            "latency_ms": 140.9
+          },
+          "C": {
+            "top1_score": 0.01639344262295082,
+            "top1_chunk_id": 45610,
+            "latency_ms": 133.4
+          },
+          "D": {
+            "top1_score": 0.08463021367788315,
+            "top1_chunk_id": 45551,
+            "latency_ms": 1485.8,
+            "hybrid_ms": 132.41600000765175,
+            "rerank_ms": 222.56819999893196,
+            "degraded": false,
+            "rrf_top_score": 0.01639344262295082
+          }
+        },
+        "1128": {
+          "A": {
+            "top1_score": 10.247074112527871,
+            "top1_chunk_id": 47658,
+            "latency_ms": 4.1
+          },
+          "B": {
+            "top1_score": 0.39092582,
+            "top1_chunk_id": 47367,
+            "latency_ms": 142.2
+          },
+          "C": {
+            "top1_score": 0.02938045560996381,
+            "top1_chunk_id": 47658,
+            "latency_ms": 133.6
+          },
+          "D": {
+            "top1_score": 0.11869853734970093,
+            "top1_chunk_id": 47373,
+            "latency_ms": 1640.0,
+            "hybrid_ms": 108.14460000256076,
+            "rerank_ms": 243.2146999926772,
+            "degraded": false,
+            "rrf_top_score": 0.029726775956284153
+          }
+        },
+        "1129": {
+          "A": {
+            "top1_score": 8.02479755471433,
+            "top1_chunk_id": 49269,
+            "latency_ms": 3.7
+          },
+          "B": {
+            "top1_score": 0.35990077,
+            "top1_chunk_id": 49211,
+            "latency_ms": 118.2
+          },
+          "C": {
+            "top1_score": 0.03200204813108039,
+            "top1_chunk_id": 49285,
+            "latency_ms": 134.5
+          },
+          "D": {
+            "top1_score": 0.023909663781523705,
+            "top1_chunk_id": 49795,
+            "latency_ms": 1790.0,
+            "hybrid_ms": 130.87540000560693,
+            "rerank_ms": 221.88239998649806,
+            "degraded": false,
+            "rrf_top_score": 0.03225806451612903
+          }
+        },
+        "1130": {
+          "A": {
+            "top1_score": 9.235687073856328,
+            "top1_chunk_id": 50813,
+            "latency_ms": 3.9
+          },
+          "B": {
+            "top1_score": 0.40348816,
+            "top1_chunk_id": 51027,
+            "latency_ms": 124.9
+          },
+          "C": {
+            "top1_score": 0.02946236559139785,
+            "top1_chunk_id": 51380,
+            "latency_ms": 115.4
+          },
+          "D": {
+            "top1_score": 0.2300390899181366,
+            "top1_chunk_id": 51382,
+            "latency_ms": 1740.6,
+            "hybrid_ms": 137.97229999909177,
+            "rerank_ms": 214.4038999977056,
+            "degraded": false,
+            "rrf_top_score": 0.02946912242686891
+          }
+        }
+      }
+    }
+  ]
+}

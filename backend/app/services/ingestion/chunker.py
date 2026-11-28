@@ -1,6 +1,6 @@
-"""Chunk 切分器（Day 9）
+"""Chunk 切分器（Day 9；加分项 P0-1 父子双层）
 
-策略（对应实施计划 Day 9）：
+单层策略（对应实施计划 Day 9，现作为 Parent 层的构建方式保留）：
 - 优先按标题/段落边界切分：遇到标题强制断块（标题不跨话题做重叠），
   其余按 token 预算贪心聚合相邻块
 - token 一律用 app.utils.tokens.estimate_tokens 估算（与 Embedding 发送同一口径），
@@ -11,7 +11,13 @@
 - 每个 Chunk 保留元数据 {chunk_no, page_no, section_title, document_id, kb_id}
 - 计算 chunk_hash（内容 SHA256）
 
-另提供 run_chunking：解析 -> 清洗 -> 切分 -> 写入 document_chunks -> 更新文档状态。
+父子双层结构（加分项 P0-1）：
+- Parent（默认 768 token，无重叠）：大粒度块，用于答案生成上下文，不建向量/BM25
+- Child（默认 256 token，按句子边界拆分）：小粒度块，检索匹配的最小单元，
+  仅 Child 建向量与 BM25 索引；命中 Child 后经 parent_chunk_id 回查 Parent 组装上下文
+- Child 继承 Parent 的页码/章节元数据；chunk_no 全文档连续编号（Parent 在前、Child 接续）
+
+另提供 run_chunking：解析 -> 清洗 -> 双层切分 -> 写入 document_chunks -> 更新文档状态。
 """
 from __future__ import annotations
 
@@ -41,7 +47,11 @@ _SENT_SPLIT_RE = re.compile(r"(?<=[。！？；!?;\n])")
 
 @dataclass
 class Chunk:
-    """切分后的 Chunk（内存结构，落库前）"""
+    """切分后的 Chunk（内存结构，落库前）
+
+    - chunk_type：parent（答案上下文块）/ child（检索匹配块），单层时代默认 child
+    - parent_chunk_no：仅 Child 有值，指向同批次 Parent 的 chunk_no（落库时映射为 parent_chunk_id）
+    """
 
     chunk_no: int
     content: str
@@ -50,6 +60,8 @@ class Chunk:
     document_id: int
     kb_id: int
     chunk_hash: str
+    chunk_type: str = "child"
+    parent_chunk_no: int | None = None
 
     def to_orm(self) -> DocumentChunk:
         return DocumentChunk(
@@ -58,6 +70,7 @@ class Chunk:
             content=self.content,
             page_no=self.page_no,
             section_title=self.section_title,
+            chunk_type=self.chunk_type,
             chunk_hash=self.chunk_hash,
         )
 
@@ -258,6 +271,92 @@ def save_chunks(db: Session, document_id: int, chunks: list[Chunk]) -> int:
     return len(chunks)
 
 
+def chunk_blocks_two_layer(
+    blocks: list[ParsedBlock],
+    document_id: int,
+    kb_id: int,
+    parent_size: int | None = None,
+    child_size: int | None = None,
+) -> tuple[list[Chunk], list[Chunk]]:
+    """父子双层切分（加分项 P0-1）：返回 (parents, children)。
+
+    - Parent 层：复用 chunk_blocks（PARENT_CHUNK_SIZE，无重叠——Parent 间重叠会使
+      相邻 Parent 的 Child 内容重复，故关闭）
+    - Child 层：对每个 Parent 正文按句子边界拆到 <= CHILD_CHUNK_SIZE（复用
+      _split_oversized，超长句硬切兜底），继承 Parent 的页码/章节元数据
+    - Child 无重叠：Parent 已提供完整上下文，Child 只需负责小粒度匹配
+    - chunk_no 全文档连续：Parent 0..P-1，Child 接续 P..P+C-1（同一事务内唯一）
+    """
+    parent_size = settings.PARENT_CHUNK_SIZE if parent_size is None else parent_size
+    child_size = settings.CHILD_CHUNK_SIZE if child_size is None else child_size
+    if parent_size <= 0 or child_size <= 0:
+        raise ValueError("parent_size / child_size 必须为正数")
+    if child_size >= parent_size:
+        raise ValueError("child_size 必须小于 parent_size（双层结构前提）")
+
+    parents = chunk_blocks(blocks, document_id, kb_id, chunk_size=parent_size, overlap=0)
+    for p in parents:
+        p.chunk_type = "parent"
+
+    children: list[Chunk] = []
+    for p in parents:
+        for piece in _split_oversized(p.content, child_size):
+            if not piece.strip():
+                continue
+            children.append(
+                Chunk(
+                    chunk_no=0,  # 占位，最后统一重编号
+                    content=piece,
+                    page_no=p.page_no,
+                    section_title=p.section_title,
+                    document_id=document_id,
+                    kb_id=kb_id,
+                    chunk_hash=hashlib.sha256(piece.encode("utf-8")).hexdigest(),
+                    chunk_type="child",
+                    parent_chunk_no=p.chunk_no,
+                )
+            )
+    for i, c in enumerate(children):
+        c.chunk_no = len(parents) + i
+
+    logger.info(
+        "document_id=%s 双层切分得到 %d 个 parent / %d 个 child",
+        document_id, len(parents), len(children),
+    )
+    return parents, children
+
+
+def save_chunks_two_layer(
+    db: Session, document_id: int, parents: list[Chunk], children: list[Chunk]
+) -> tuple[int, int]:
+    """双层写入 document_chunks（幂等：先删该文档旧 chunk 再插入）。
+
+    顺序：删旧 -> 插 Parent -> flush 拿自增 id -> 按 parent_chunk_no 回填 Child 的
+    parent_chunk_id -> 插 Child -> 提交。返回 (parent 数, child 数)。
+    """
+    db.query(DocumentChunk).filter(DocumentChunk.document_id == document_id).delete(
+        synchronize_session=False
+    )
+    parent_orms: list[DocumentChunk] = []
+    for p in parents:
+        orm = p.to_orm()
+        orm.chunk_type = "parent"
+        db.add(orm)
+        parent_orms.append(orm)
+    db.flush()  # 拿 parent 自增 id（children FK 依赖）
+
+    by_no = {p.chunk_no: orm for p, orm in zip(parents, parent_orms)}
+    for c in children:
+        orm = c.to_orm()
+        parent_orm = by_no.get(c.parent_chunk_no)
+        if parent_orm is None:
+            raise ValueError(f"child 无法定位 parent：chunk_no={c.chunk_no} parent_chunk_no={c.parent_chunk_no}")
+        orm.parent_chunk_id = parent_orm.id
+        db.add(orm)
+    db.commit()
+    return len(parents), len(children)
+
+
 def _parse_by_type(file_type: str, path: Path) -> list[ParsedBlock]:
     ft = (file_type or "").lower()
     if ft == "pdf":
@@ -271,9 +370,11 @@ def _parse_by_type(file_type: str, path: Path) -> list[ParsedBlock]:
 
 
 def run_chunking(db: Session, document: Document) -> list[Chunk]:
-    """对单个文档执行：解析 -> 清洗 -> 切分 -> 写库 -> 更新状态。
+    """对单个文档执行：解析 -> 清洗 -> 双层切分 -> 写库 -> 更新状态。
 
-    成功置 status=completed，异常置 status=failed 并抛出。
+    切分为父子双层（P0-1）：Parent 供答案上下文、Child 供检索匹配；
+    返回 parents + children 的扁平列表（chunk_no 全文档连续），成功置 status=completed，
+    异常置 status=failed 并抛出。
     """
     abs_path = resolve_path(document.path)
     try:
@@ -282,12 +383,12 @@ def run_chunking(db: Session, document: Document) -> list[Chunk]:
 
         blocks = _parse_by_type(document.file_type, abs_path)
         blocks = clean_blocks(blocks)
-        chunks = chunk_blocks(blocks, document.id, document.kb_id)
-        save_chunks(db, document.id, chunks)
+        parents, children = chunk_blocks_two_layer(blocks, document.id, document.kb_id)
+        save_chunks_two_layer(db, document.id, parents, children)
 
         document.status = "completed"
         db.commit()
-        return chunks
+        return parents + children
     except Exception as exc:  # noqa: BLE001
         logger.exception("文档切分失败 document_id=%s: %s", document.id, exc)
         document.status = "failed"

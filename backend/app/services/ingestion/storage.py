@@ -15,6 +15,7 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile, status
 
 from app.core.config import settings
+from app.utils.files import rmtree_with_retry, unlink_with_retry
 
 # 单次读取块大小（1MB），流式计算 hash 与写盘，避免大文件占用内存
 _CHUNK_SIZE = 1024 * 1024
@@ -82,7 +83,7 @@ async def save_upload(kb_id: int, file: UploadFile) -> StoredFile:
                 size += len(chunk)
                 if size > max_bytes:
                     raise HTTPException(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                         detail=f"文件超过大小上限 {settings.MAX_UPLOAD_SIZE_MB}MB",
                     )
                 hasher.update(chunk)
@@ -125,11 +126,13 @@ def resolve_path(rel_path: str) -> Path:
 def remove_file(rel_path: str) -> None:
     """按相对项目根目录的路径删除物理文件（用于去重命中或回滚）。"""
     path = settings.upload_dir_path.parent / rel_path
-    path.unlink(missing_ok=True)
+    # Windows 下刚写入的文件可能被 AV/索引器瞬时占用，短重试后再放弃
+    unlink_with_retry(path)
 
 
 def remove_kb_dir(kb_id: int) -> None:
-    """删除某知识库的整个上传目录 data/raw/{kb_id}（用于删除知识库/测试清理）。"""
-    import shutil
+    """删除某知识库的整个上传目录 data/raw/{kb_id}（用于删除知识库/测试清理）。
 
-    shutil.rmtree(settings.upload_dir_path / str(kb_id), ignore_errors=True)
+    清理语义：重试后仍被占用则放弃（与原 ignore_errors 一致），不阻塞主流程。
+    """
+    rmtree_with_retry(settings.upload_dir_path / str(kb_id), ignore_errors=True)

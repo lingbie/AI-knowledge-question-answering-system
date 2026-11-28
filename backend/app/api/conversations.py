@@ -11,7 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_active_user
+from app.core.dependencies import assert_kb_visible, get_current_active_user
 from app.models import Conversation, KnowledgeBase, Message, User
 from app.schemas.conversation import (
     AskRequest,
@@ -61,8 +61,11 @@ def create_conversation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ) -> ConversationOut:
-    if db.get(KnowledgeBase, payload.kb_id) is None:
+    kb = db.get(KnowledgeBase, payload.kb_id)
+    if kb is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"知识库不存在 (id={payload.kb_id})")
+    # 多租户（加分项 6）：私有库非创建者不可发起会话问答
+    assert_kb_visible(kb, current_user)
     conv = chat_service.create_conversation(db, current_user.id, payload.kb_id, payload.title)
     return _conv_out(db, conv)
 

@@ -14,6 +14,8 @@ from collections.abc import Iterator
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.dependencies import get_public_kb_ids
 from app.models import Conversation, KnowledgeBase, Message
 from app.services.llm.siliconflow_service import LLMService
 from app.services.rag import qa_cache
@@ -69,6 +71,64 @@ def _kb_version(db: Session, kb_id: int) -> int:
     return (kb.version if kb is not None else 1) or 1
 
 
+def _scope(db: Session, kb_id: int | None) -> tuple[int | str, int, int | list[int] | None]:
+    """解析问答的检索范围与缓存维度（多租户加分项 6）。
+
+    返回 (scope, scope_version, kb_ids)：
+    - 单库会话：scope=kb_id、version=该库版本、kb_ids=[kb_id]（与历史行为一致）
+    - 全库会话（kb_id=None）：检索收敛为公共库范围；缓存 scope="all"、
+      version=全部公共库 version 之和（任一公共库变更即整体失效），QA 缓存可用
+    """
+    if kb_id is not None:
+        return kb_id, _kb_version(db, kb_id), kb_id
+    public_ids = get_public_kb_ids(db)
+    if not public_ids:
+        return "all", 0, []
+    versions = (
+        db.query(KnowledgeBase.id, KnowledgeBase.version)
+        .filter(KnowledgeBase.id.in_(public_ids))
+        .all()
+    )
+    agg = sum(int(v or 1) for _, v in versions)
+    return "all", agg, public_ids
+
+
+def _recent_history(
+    db: Session,
+    conversation_id: int,
+    *,
+    limit: int | None = None,
+    char_budget: int | None = None,
+) -> list[dict]:
+    """读取本会话最近若干条历史消息（不含本轮问题），供多轮上下文注入 Prompt。
+
+    - 先按 id 倒序取最近 limit 条，再从新到旧按字符预算累计（放不下就丢弃更早的整条），
+      最后翻转为时间正序；避免历史无限增长把 Prompt / Token 成本放大
+    - 空内容消息（占位或中断遗留）跳过，保证 user/assistant 语义完整
+    """
+    limit = limit or settings.MAX_HISTORY_MESSAGES
+    budget = char_budget or settings.MAX_HISTORY_CHARS
+    rows = (
+        db.query(Message)
+        .filter(Message.conversation_id == conversation_id)
+        .order_by(Message.id.desc())
+        .limit(limit)
+        .all()
+    )
+    picked: list[Message] = []
+    used = 0
+    for m in rows:
+        content = (m.content or "").strip()
+        if not content:
+            continue
+        if used + len(content) > budget:
+            break
+        picked.append(m)
+        used += len(content)
+    picked.reverse()
+    return [{"role": m.role, "content": (m.content or "").strip()} for m in picked]
+
+
 def ask(
     db: Session,
     conversation: Conversation,
@@ -86,19 +146,23 @@ def ask(
     """
     query = (query or "").strip()
     kb_id = conversation.kb_id
-    version = _kb_version(db, kb_id)
+    scope, scope_version, kb_ids = _scope(db, kb_id)
 
     # 首个提问且标题仍为默认 -> 用问题作会话标题
     first = db.query(Message).filter(Message.conversation_id == conversation.id).count() == 0
     if first and (conversation.title or DEFAULT_TITLE) == DEFAULT_TITLE:
         conversation.title = query[:200] or DEFAULT_TITLE
 
+    # 多轮上下文：在写入本轮消息之前取近期历史（追问的指代/省略靠它补齐）
+    history = _recent_history(db, conversation.id)
+
     user_msg = Message(conversation_id=conversation.id, role="user", content=query)
     db.add(user_msg)
     db.commit()
     db.refresh(user_msg)
 
-    cached = qa_cache.get(query, kb_id, version)
+    # 缓存 key 只含 query：带历史生成的答案不一定适用于其他会话，故只读不写（防跨会话串答）
+    cached = qa_cache.get(query, scope, scope_version)
     if cached is not None:
         citations = cached.get("citations") or []
         a_msg = Message(
@@ -108,7 +172,7 @@ def ask(
         db.add(a_msg)
         db.commit()
         db.refresh(a_msg)
-        logger.info("QA 缓存命中 conv=%s kb=%s ver=%s", conversation.id, kb_id, version)
+        logger.info("QA 缓存命中 conv=%s scope=%s ver=%s", conversation.id, scope, scope_version)
         return {
             "conversation_id": conversation.id,
             "user_message_id": user_msg.id,
@@ -131,8 +195,8 @@ def ask(
     db.refresh(a_msg)
 
     ans: AnswerResult = generate_answer(
-        query, kb_id, db=db, llm=llm, dense_retriever=dense_retriever,
-        reranker=reranker, message_id=a_msg.id,
+        query, kb_ids, db=db, llm=llm, dense_retriever=dense_retriever,
+        reranker=reranker, message_id=a_msg.id, history=history,
     )
     citations = build_citations(ans.chunks, ans.doc_names)
     a_msg.content = ans.answer
@@ -141,13 +205,14 @@ def ask(
     db.commit()
     db.refresh(a_msg)
 
-    qa_cache.set(query, kb_id, version, {
-        "answer": ans.answer,
-        "citations": citations,
-        "refused": ans.refused,
-        "top_score": ans.top_score,
-        "degraded": ans.degraded,
-    })
+    if not history:
+        qa_cache.set(query, scope, scope_version, {
+            "answer": ans.answer,
+            "citations": citations,
+            "refused": ans.refused,
+            "top_score": ans.top_score,
+            "degraded": ans.degraded,
+        })
 
     return {
         "conversation_id": conversation.id,
@@ -182,11 +247,11 @@ def ask_stream(
 
     无论正常结束、生成中断还是客户端断开（GeneratorExit），都会回填 assistant 消息为
     已生成的部分（无内容则记 INTERRUPTED_TEXT），绝不遗留空消息行。
-    全库会话（kb_id=None）不走 QA 缓存（见 qa_cache 说明），但仍正常落库与记检索日志。
+    全库会话（kb_id=None）检索收敛为公共库范围，QA 缓存 scope="all"（版本取公共库 version 之和）。
     """
     query = (query or "").strip()
     kb_id = conversation.kb_id
-    version = _kb_version(db, kb_id) if kb_id is not None else 0
+    scope, scope_version, kb_ids = _scope(db, kb_id)
 
     # 首个提问且标题仍为默认 -> 用问题作会话标题
     first = db.query(Message).filter(Message.conversation_id == conversation.id).count() == 0
@@ -194,15 +259,17 @@ def ask_stream(
         conversation.title = query[:200] or DEFAULT_TITLE
         db.commit()
 
+    # 多轮上下文：在写入本轮消息之前取近期历史（追问的指代/省略靠它补齐）
+    history = _recent_history(db, conversation.id)
+
+    # 用户消息与占位 assistant 消息一次提交（少一次 DB 往返，meta 事件更早发出）
     user_msg = Message(conversation_id=conversation.id, role="user", content=query)
     db.add(user_msg)
-    db.commit()
-    db.refresh(user_msg)
-
-    # 占位 assistant 消息（先提交拿 message_id，供 answer_stream 内 log_retrieval 关联）
+    # 占位 assistant 消息（提交拿 message_id，供 answer_stream 内 log_retrieval 关联）
     a_msg = Message(conversation_id=conversation.id, role="assistant", content="", citations_json=None)
     db.add(a_msg)
     db.commit()
+    db.refresh(user_msg)
     db.refresh(a_msg)
 
     parts: list[str] = []
@@ -222,8 +289,9 @@ def ask_stream(
         llm_ms = done.get("llm_ms")
         a_msg.latency_ms = int(round(llm_ms)) if llm_ms else None
         db.commit()
-        if cache and kb_id is not None and answer and not done.get("error"):
-            qa_cache.set(query, kb_id, version, {
+        # 缓存 key 只含 query：带历史生成的答案不一定适用于其他会话，故只读不写（防跨会话串答）
+        if cache and scope is not None and answer and not history and not done.get("error"):
+            qa_cache.set(query, scope, scope_version, {
                 "answer": answer,
                 "citations": citations,
                 "refused": bool(done.get("refused")),
@@ -239,7 +307,7 @@ def ask_stream(
             "kb_id": kb_id,
         })
 
-        cached = qa_cache.get(query, kb_id, version) if kb_id is not None else None
+        cached = qa_cache.get(query, scope, scope_version) if scope is not None else None
         if cached is not None:
             answer = cached.get("answer", "")
             citations = cached.get("citations") or []
@@ -255,7 +323,7 @@ def ask_stream(
                 "retrieval_ms": 0.0,
                 "llm_ms": 0.0,
             }
-            logger.info("SSE QA 缓存命中 conv=%s kb=%s ver=%s", conversation.id, kb_id, version)
+            logger.info("SSE QA 缓存命中 conv=%s scope=%s ver=%s", conversation.id, scope, scope_version)
             yield _event("token", answer)
             yield _event("citations", citations)
             yield _event("done", done)
@@ -263,8 +331,8 @@ def ask_stream(
             return
 
         for ev in answer_stream(
-            query, kb_id, db=db, llm=llm, dense_retriever=dense_retriever,
-            reranker=reranker, top_n=top_n, message_id=a_msg.id,
+            query, kb_ids, db=db, llm=llm, dense_retriever=dense_retriever,
+            reranker=reranker, top_n=top_n, message_id=a_msg.id, history=history,
         ):
             etype, data = ev["event"], ev["data"]
             if etype == "token":

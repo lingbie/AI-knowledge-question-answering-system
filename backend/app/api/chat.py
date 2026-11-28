@@ -4,10 +4,11 @@ POST /api/chat/stream：以 SSE 逐事件下发 meta/status/token/citations/done
 （事件序列见 chat_service.ask_stream 与 stream_service.answer_stream）。
 
 说明：
-- 认证用 Bearer JWT（get_current_active_user）；检索只读，故不做 kb 归属校验。
-- conversation_id 为空 -> 自动为当前用户新建会话（kb_id 取请求 kb_id，可为 None=全部知识库）；
-  非空 -> 校验归属（非本人且非管理员 403、不存在 404），并以**会话的 kb_id 为准**
-  （前端切换知识库时应另起新会话，故不沿用请求里的 kb_id）。
+- 认证用 Bearer JWT（get_current_active_user）；新建会话时对请求 kb_id 过 assert_kb_visible
+  （多租户加分项 6：私有库非创建者 403）。
+- conversation_id 为空 -> 自动为当前用户新建会话（kb_id 取请求 kb_id，可为 None=全部公共知识库，
+  检索范围在 chat_service._scope 收敛为公共库）；非空 -> 校验归属（非本人且非管理员 403、不存在 404），
+  并以**会话的 kb_id 为准**（前端切换知识库时应另起新会话，故不沿用请求里的 kb_id）。
 - 会话解析在响应开始前同步完成，使上述鉴权/不存在错误以标准 HTTP 状态码返回，而非混进事件流。
 - SSE 在响应体内流式产出，get_db 依赖会在响应开始前结束 session，故生成器内自持独立 SessionLocal。
 """
@@ -20,7 +21,7 @@ from collections.abc import Iterator
 from fastapi import APIRouter, Depends, HTTPException, status
 from sse_starlette.sse import EventSourceResponse
 
-from app.core.dependencies import get_current_active_user
+from app.core.dependencies import assert_kb_visible, get_current_active_user
 from app.core.database import SessionLocal
 from app.models import Conversation, KnowledgeBase, User
 from app.schemas.chat import ChatRequest
@@ -47,10 +48,14 @@ def _resolve_conversation_id(payload: ChatRequest, current_user: User) -> int:
                     status_code=status.HTTP_403_FORBIDDEN, detail="无权访问该会话",
                 )
             return conv.id
-        if payload.kb_id is not None and db.get(KnowledgeBase, payload.kb_id) is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail=f"知识库不存在 (id={payload.kb_id})",
-            )
+        if payload.kb_id is not None:
+            kb = db.get(KnowledgeBase, payload.kb_id)
+            if kb is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail=f"知识库不存在 (id={payload.kb_id})",
+                )
+            # 多租户（加分项 6）：私有库非创建者不可发起问答
+            assert_kb_visible(kb, current_user)
         conv = create_conversation(db, current_user.id, payload.kb_id)
         logger.info("SSE 自动新建会话 conv=%s user=%s kb=%s", conv.id, current_user.id, payload.kb_id)
         return conv.id

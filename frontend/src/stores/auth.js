@@ -29,9 +29,19 @@ export const useAuthStore = defineStore('auth', {
   },
 
   actions: {
-    /** 登录：调用后端接口，保存 token 与用户信息 */
+    /** 登录：调用后端接口，保存 token 与用户信息（账号可为用户名或手机号） */
     async login(username, password) {
       const res = await authApi.login({ username, password })
+      this.token = res.access_token
+      this.user = res.user || { username }
+      localStorage.setItem(TOKEN_KEY, this.token)
+      localStorage.setItem(USER_KEY, JSON.stringify(this.user))
+      return res
+    },
+
+    /** 注册（手机号）：注册成功即登录（后端直接签发 JWT） */
+    async register(phone, username, password) {
+      const res = await authApi.register({ phone, username, password })
       this.token = res.access_token
       this.user = res.user || { username }
       localStorage.setItem(TOKEN_KEY, this.token)

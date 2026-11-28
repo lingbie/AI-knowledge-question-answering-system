@@ -130,6 +130,35 @@ def test_is_refusal_answer_normal_not_refused():
     assert is_refusal_answer("卷积神经网络通过卷积核提取空间特征。") is False
 
 
+def test_is_refusal_answer_no_false_positive_grounding_phrases():
+    """Day 43 误报回归：引用/免责措辞出现在正常答案中（含开头）不判拒答。
+
+    qa-014（B+树结点分裂）/ qa-009（过拟合）曾因正文含「根据现有资料」「资料中未」
+    等措辞被全文子串匹配误判 refused=True，实际均为 grounded 正常答案。
+    """
+    assert is_refusal_answer(
+        "B+树插入时结点分裂按上下限均分成两部分。以上内容根据现有资料整理。"
+    ) is False
+    # 免责措辞在第二句：首句无拒答话术，不判拒答
+    assert is_refusal_answer(
+        "这是典型的过拟合现象，可通过正则化缓解。资料中未涉及的部分请以教材为准。"
+    ) is False
+    assert is_refusal_answer(
+        "根据现有资料，B+树插入时结点分裂的处理步骤如下：1. 关键字均分成两部分。"
+    ) is False
+    # 长答案首句含「资料不足」属合法表述（如过拟合成因），长度上限护栏下不判拒答
+    assert is_refusal_answer(
+        "当训练资料不足时，模型容易过拟合。" + "可通过正则化、Dropout 等方法缓解。" * 10
+    ) is False
+
+
+def test_is_refusal_answer_leading_weak_marker_refused():
+    """弱拒答话术出现在短答案第一句内才判拒答（真拒答 = 整条答案就是拒答话术）。"""
+    assert is_refusal_answer("很抱歉，无法回答该问题。") is True
+    assert is_refusal_answer("资料不足，无法给出准确答案。") is True
+    assert is_refusal_answer("经过检索，现有资料中没有红烧肉的相关内容。") is True
+
+
 def test_should_hard_refuse_no_evidence():
     """无证据 -> 硬拒答。"""
     assert should_hard_refuse(RetrievalResult(chunks=[], rrf_hits=[]), 0.01) is True

@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from qdrant_client.models import FieldCondition, Filter, MatchValue
+from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
 
 from app.core.config import settings
 from app.services.retrieval.embedding import EmbeddingService
@@ -70,12 +70,13 @@ class DenseRetriever:
     def search(
         self,
         query: str,
-        kb_id: int | None = None,
+        kb_id: int | list[int] | None = None,
         top_k: int | None = None,
     ) -> list[RetrievedChunk]:
         """query -> 向量 -> Qdrant Top-K 相似度搜索。
 
-        - kb_id 非空时按 payload.kb_id 过滤（限定知识库范围）
+        - kb_id 支持多库范围（多租户加分项 6）：int=单库过滤；list[int]=多库
+          MatchAny 过滤（kb_id ∈ 列表）；None=不过滤；空列表=无可见范围，直接返回 []
         - 空 query、collection 不存在（尚未建库）均安全返回 []
         - 结果按相似度降序（Qdrant 默认已排序）
         """
@@ -83,6 +84,8 @@ class DenseRetriever:
         query = (query or "").strip()
         if not query:
             return []
+        if isinstance(kb_id, list) and not kb_id:
+            return []  # 无可见知识库：任何向量都不允许召回
         if not self.qdrant.collection_exists():
             logger.warning("Dense 检索跳过：collection 不存在 %s", self.qdrant.collection)
             return []
@@ -90,9 +93,11 @@ class DenseRetriever:
         vec = self.embedding.encode_one(query)
         qfilter = None
         if kb_id is not None:
-            qfilter = Filter(
-                must=[FieldCondition(key="kb_id", match=MatchValue(value=kb_id))]
-            )
+            if isinstance(kb_id, list):
+                condition = FieldCondition(key="kb_id", match=MatchAny(any=kb_id))
+            else:
+                condition = FieldCondition(key="kb_id", match=MatchValue(value=kb_id))
+            qfilter = Filter(must=[condition])
 
         resp = self.qdrant.client.query_points(
             collection_name=self.qdrant.collection,
@@ -112,7 +117,7 @@ _default_retriever = DenseRetriever()
 
 
 def dense_search(
-    query: str, kb_id: int | None = None, top_k: int | None = None
+    query: str, kb_id: int | list[int] | None = None, top_k: int | None = None
 ) -> list[RetrievedChunk]:
     """模块级便捷函数（复用默认 DenseRetriever 实例）。"""
     return _default_retriever.search(query, kb_id=kb_id, top_k=top_k)

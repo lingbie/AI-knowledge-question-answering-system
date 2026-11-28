@@ -24,7 +24,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal, engine
 from app.core.redis import redis_client
 from app.main import app
-from app.models import KnowledgeBase
+from app.models import Document, DocumentChunk, KnowledgeBase
 from app.services.ingestion.storage import remove_kb_dir
 from app.services.retrieval import index_status
 from app.services.retrieval.bm25_retriever import _index_path, bm25_search, clear_bm25_index
@@ -152,8 +152,22 @@ def _create_kb_with_doc(auth_header: dict):
     return kb_id, up.json()["id"]
 
 
+def _child_chunk_count(kb_id: int) -> int:
+    """统计该知识库的 child chunk 数（父子双层 P0-1：仅 child 建向量）。"""
+    db = SessionLocal()
+    try:
+        return (
+            db.query(DocumentChunk)
+            .join(Document, DocumentChunk.document_id == Document.id)
+            .filter(Document.kb_id == kb_id, DocumentChunk.chunk_type == "child")
+            .count()
+        )
+    finally:
+        db.close()
+
+
 def test_upload_auto_indexes_vectors(auth_header, test_collection):
-    """上传文档后自动建库：状态 completed、向量数==chunk数、version 递增。"""
+    """上传文档后自动建库：状态 completed、向量数==child chunk 数（双层仅 child 建向量）、version 递增。"""
     kb_name = f"idx-{uuid.uuid4().hex[:8]}"
     kb_id = client.post("/api/kb", json={"name": kb_name}, headers=auth_header).json()["id"]
     try:
@@ -171,10 +185,12 @@ def test_upload_auto_indexes_vectors(auth_header, test_collection):
         assert body["status"] == "completed", body
         assert body["chunk_count"] > 0
         assert body["index_status"]["state"] == "completed", body
-        assert body["index_status"]["vector_count"] == body["chunk_count"]
+        child_count = _child_chunk_count(kb_id)
+        assert child_count > 0
+        assert body["index_status"]["vector_count"] == child_count
 
-        # Qdrant 测试 collection 中有等量向量
-        assert QdrantService(collection=test_collection).count() == body["chunk_count"]
+        # Qdrant 测试 collection 中有等量向量（仅 child）
+        assert QdrantService(collection=test_collection).count() == child_count
 
         # kb.version 因建库而递增
         v1 = client.get(f"/api/kb/{kb_id}", headers=auth_header).json()["version"]

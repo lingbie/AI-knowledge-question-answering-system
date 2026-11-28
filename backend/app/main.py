@@ -12,8 +12,8 @@ from app.core.config import settings
 
 app = FastAPI(
     title=settings.APP_NAME,
-    description="基于 RAG 的知识问答系统（毕业设计）",
-    version="0.1.0",
+    description="基于混合检索（BM25 + Dense + RRF）与 Cross-Encoder 重排序的知识问答系统，支持引用溯源、拒答兜底与 SSE 流式输出",
+    version="0.10.0",
     debug=settings.APP_DEBUG,
 )
 

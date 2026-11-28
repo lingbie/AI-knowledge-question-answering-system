@@ -1,0 +1,55 @@
+{
+  "meta": {
+    "csv": "C:\\Users\\lingb\\Desktop\\AI knowledge question-answering system\\data\\eval\\answer_eval_DeepSeek-V3.csv",
+    "model": "DeepSeek-V3",
+    "scored_at": "2026-11-15 22:38:40",
+    "criteria": "answer_score 1/0.5/0；citation_score 1/0；无答案类只判拒答"
+  },
+  "metrics": {
+    "n_items": 50,
+    "n_answerable": 40,
+    "n_no_answer": 10,
+    "answer_scored": 40,
+    "answer_accuracy": 0.9625,
+    "citation_scored": 40,
+    "citation_accuracy": 1.0,
+    "false_refusal_rate": 0.0,
+    "correct_refusal_rate": 1.0,
+    "avg_latency_s": 18.58,
+    "p50_latency_s": 9.25,
+    "p95_latency_s": 18.81,
+    "end2end_accuracy": 0.97
+  },
+  "by_category": {
+    "无答案": {
+      "n": 10,
+      "answer_accuracy": null,
+      "citation_accuracy": null,
+      "refusal_rate": 1.0
+    },
+    "精确术语": {
+      "n": 10,
+      "answer_accuracy": 1.0,
+      "citation_accuracy": 1.0,
+      "refusal_rate": 0.0
+    },
+    "组合检索": {
+      "n": 10,
+      "answer_accuracy": 0.95,
+      "citation_accuracy": 1.0,
+      "refusal_rate": 0.0
+    },
+    "语义改写": {
+      "n": 10,
+      "answer_accuracy": 1.0,
+      "citation_accuracy": 1.0,
+      "refusal_rate": 0.0
+    },
+    "跨Chunk": {
+      "n": 10,
+      "answer_accuracy": 0.9,
+      "citation_accuracy": 1.0,
+      "refusal_rate": 0.0
+    }
+  }
+}
