@@ -11,11 +11,20 @@
 #   mysql ~400M / redis ~50M / qdrant ~400M / backend ~400M / nginx ~20M
 # ===========================================================
 name: knowledge-qa
+
+# 统一日志轮转：单容器日志上限 30MB（3×10m），防止 uvicorn access log 长期写满磁盘
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mysql:
     image: mysql:8.0
     container_name: kqa-mysql
     restart: unless-stopped
+    logging: *default-logging
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 deploy/.env 中设置}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-knowledge_qa}
@@ -45,6 +54,7 @@ services:
     image: redis:7-alpine
     container_name: kqa-redis
     restart: unless-stopped
+    logging: *default-logging
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
       - "${REDIS_PORT:-6379}:6379"              # 生产建议改为 "127.0.0.1:6379:6379"
@@ -62,6 +72,7 @@ services:
     image: qdrant/qdrant:latest
     container_name: kqa-qdrant
     restart: unless-stopped
+    logging: *default-logging
     environment:
       QDRANT__STORAGE__PERFORMANCE__MAX_SEARCH_THREADS: 2   # 2 核机器限制搜索线程
     ports:
@@ -84,6 +95,7 @@ services:
     image: kqa-backend:latest
     container_name: kqa-backend
     restart: unless-stopped
+    logging: *default-logging
     environment:
       # 应用 / 安全
       APP_NAME: knowledge-qa-system
@@ -132,6 +144,7 @@ services:
     image: kqa-frontend:latest
     container_name: kqa-frontend
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "${WEB_PORT:-80}:80"                    # 公网入口
     depends_on:
