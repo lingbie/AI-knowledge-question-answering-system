@@ -172,7 +172,7 @@ python scripts/significance_test.py               # 方案间显著性检验 + @
 | 排名融合 | RRF（k=60，Top-M=15） |
 | 通信 | RESTful + SSE（sse-starlette） |
 | 模型接入 | 硅基流动 OpenAI 兼容 API（`LLM_BASE_URL` 可换任何兼容端点） |
-| 部署 | Docker Compose（MySQL / Redis / Qdrant）+ Nginx（示例待补） |
+| 部署 | Docker Compose 全栈 5 服务（MySQL / Redis / Qdrant / FastAPI / Nginx），前后端单机一键部署 |
 | 离线评测 | 检索层四方案 / 答案层人工判定 / 多模型对比 / 端到端性能 / 流式 TTFT |
 
 > 四个模型全部走 OpenAI 兼容 API，无需本地 GPU、无需下载权重。换自建 vLLM / Ollama 只需改 `LLM_BASE_URL` 与对应模型名。
@@ -222,6 +222,20 @@ open http://127.0.0.1:8000/docs            # 交互式 API 文档
 ```
 
 登录后进「知识库管理」上传一个 PDF 或 TXT，回到「智能问答」提问即可看到流式答案与引用卡片。
+
+### 生产部署（云服务器）
+
+应用本体已容器化：`backend/Dockerfile`（python:3.11-slim，启动时自动 alembic 迁移 + 初始化管理员）与 `frontend/Dockerfile`（node 构建 + nginx 托管 dist，`/api` 同源反代并针对 SSE 关闭缓冲）。
+
+```bash
+cd deploy
+cp .env.example .env    # 必填 SECRET_KEY（强随机）与 SILICONFLOW_API_KEY
+docker compose up -d --build
+```
+
+- 5 服务：mysql / redis / qdrant / backend / frontend；数据库端口默认仅绑 `127.0.0.1`，公网入口由 `WEB_PORT` 控制（本机部署实测 8080，需安全组放行）
+- 2GB 小内存机器可跑：compose 内已限制 MySQL buffer pool / Redis maxmemory / Qdrant 搜索线程，建议配合 4G swap
+- 数据持久化：`data/raw`（上传原文）与 `data/processed`（BM25 pkl + 术语词典）以 volume 挂载宿主机仓库目录，重建容器不丢数据
 
 ## 扫描版教材入库（VLM OCR）
 
@@ -394,11 +408,10 @@ cd backend
 
 ## 当前状态与路线图
 
-已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本与方案间显著性检验、368 个测试与 43 项接口级功能回归、基础设施 Compose。
+已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本与方案间显著性检验、368 个测试与 43 项接口级功能回归、全栈容器化部署（Compose 5 服务 + Nginx 反代，已上云验证）。
 
 尚未完成（欢迎 Issue / PR）：
 
-- [ ] 应用侧容器化与 Nginx 反向代理配置（当前 Compose 只覆盖 MySQL / Redis / Qdrant）
 - [ ] 检索失败案例自动归因（当前靠人工查看 `retrieval_logs`）
 - [ ] 答案层评价集扩充与双人标注一致性校验（当前 50 条为单人判定）
 - [ ] 前端组件级测试与 CI 流水线

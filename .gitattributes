@@ -1,0 +1,2 @@
+# 统一 shell 脚本为 LF 行尾（Docker 容器内执行 #!/bin/sh 脚本不能带 CRLF）
+*.sh text eol=lf
