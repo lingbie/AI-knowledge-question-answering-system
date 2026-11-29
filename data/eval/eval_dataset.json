@@ -1,11 +1,11 @@
 {
   "meta": {
     "name": "knowledge-qa-system 评价集",
-    "version": "0.3.0-two-layer",
-    "created_at": "2026-11-10",
-    "total_target": 50,
-    "completed": 50,
-    "note": "双层重切后 gold_chunk_ids 已重新对齐（2026-11-14）：锚定单元由旧单层 chunk 改为新 child chunk（检索匹配单元），对齐方式为归一化内容包含匹配（依据重切前快照chunk_snapshot_single_layer.json）；无答案类不受影响。单层时代数据集备份于 eval_dataset.single_layer.backup.json。",
+    "version": "0.4.0-eval-expansion",
+    "created_at": "2026-11-29",
+    "total_target": 100,
+    "completed": 100,
+    "note": "v0.4 扩充至 100 条（2026-11-29）：新增 50 条（五类各 10），覆盖 12 本教材未使用章节，gold 经章节标题+内容关键词双校验锚定到数据库 child chunk；无答案类扩至 20 条且均与教材领域无关。旧 50 条原样保留（v0.3 见 eval_dataset.v03.backup.json）。",
     "categories": {
       "精确术语": "查询含教材原文中的标准术语，考察稀疏召回（BM25 友好）",
       "语义改写": "口语化问法、不含答案关键术语字面，考察语义召回（Dense 友好）",
@@ -647,6 +647,661 @@
       "gold_answer": "语料中无相关内容（已验证 K线 零命中），系统应拒答。",
       "gold_chunk_ids": [],
       "difficulty": "medium"
+    },
+    {
+      "id": "qa-051",
+      "category": "精确术语",
+      "kb_id": 1110,
+      "query": "Java 中什么是成员内部类？它和普通类的定义方式有什么不同？",
+      "gold_answer": "成员内部类定义在另一个类的内部，可以访问外部类私有成员；普通类定义在独立的 .java 文件中",
+      "gold_chunk_ids": [
+        31908
+      ],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-052",
+      "category": "精确术语",
+      "kb_id": 1111,
+      "query": "MySQL 中什么是视图（VIEW）？创建视图的语法怎么写？",
+      "gold_answer": "视图是从一个或多个表导出的虚拟表，不存储实际数据；CREATE VIEW 视图名 AS SELECT ...",
+      "gold_chunk_ids": [
+        33861,
+        33871,
+        33872,
+        33873
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-053",
+      "category": "精确术语",
+      "kb_id": 1112,
+      "query": "NLP 中什么是命名实体识别（NER）？",
+      "gold_answer": "从文本中识别出人名、地名、机构名等具有特定意义的实体并分类",
+      "gold_chunk_ids": [
+        35391,
+        35393,
+        35900,
+        35907
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-054",
+      "category": "精确术语",
+      "kb_id": 1113,
+      "query": "人工智能中什么是语义网络表示法？",
+      "gold_answer": "用节点和带标记的边表示概念及其关系的知识表示方法",
+      "gold_chunk_ids": [
+        37572,
+        37573,
+        37574,
+        37575
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-055",
+      "category": "精确术语",
+      "kb_id": 1114,
+      "query": "推荐系统中什么是用户画像？",
+      "gold_answer": "对用户特征（人口属性、兴趣偏好、行为习惯等）的标签化描述",
+      "gold_chunk_ids": [
+        38752,
+        38753
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-056",
+      "category": "精确术语",
+      "kb_id": 1115,
+      "query": "数据结构中什么是开放地址法？它如何处理哈希冲突？",
+      "gold_answer": "哈希冲突发生后在表内寻找下一个空位置的解决方法，包括线性探测、二次探测等",
+      "gold_chunk_ids": [
+        40953
+      ],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-057",
+      "category": "精确术语",
+      "kb_id": 1116,
+      "query": "计算机视觉中什么是颜色直方图？",
+      "gold_answer": "统计图像中各颜色出现的频次分布，是常用的全局颜色特征",
+      "gold_chunk_ids": [
+        41984,
+        41985
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-058",
+      "category": "精确术语",
+      "kb_id": 1126,
+      "query": "Python 中什么是匿名函数（lambda）？它和 def 定义的函数有什么区别？",
+      "gold_answer": "lambda 是用表达式快速定义的单行匿名函数，适合简单逻辑；def 可定义复杂函数体",
+      "gold_chunk_ids": [
+        43470,
+        43471,
+        43472,
+        43473
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-059",
+      "category": "精确术语",
+      "kb_id": 1127,
+      "query": "CSS 中浮动（float）属性的作用是什么？",
+      "gold_answer": "让元素脱离文档流左右浮动，最初用于文字环绕图片排版",
+      "gold_chunk_ids": [
+        45430,
+        45431,
+        45433,
+        45434
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-060",
+      "category": "精确术语",
+      "kb_id": 1128,
+      "query": "软件测试中什么是单元测试？",
+      "gold_answer": "对程序中最小可测单元（函数/模块）进行的正确性检验",
+      "gold_chunk_ids": [
+        47662,
+        47663,
+        47664,
+        47665
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-061",
+      "category": "语义改写",
+      "kb_id": 1110,
+      "query": "Java 程序运行到一半出错了，不想让它直接崩掉，该怎么把错误接住并处理？",
+      "gold_answer": "使用 try-catch 异常处理机制捕获并处理异常",
+      "gold_chunk_ids": [
+        32083,
+        32084,
+        32087,
+        32089
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-062",
+      "category": "语义改写",
+      "kb_id": 1111,
+      "query": "数据库里要同时改好几张表，怎么保证这些操作要么全部成功、要么全部回滚？",
+      "gold_answer": "使用事务（transaction），通过 BEGIN/COMMIT/ROLLBACK 保证原子性",
+      "gold_chunk_ids": [
+        33649,
+        33945,
+        33946,
+        33947
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-063",
+      "category": "语义改写",
+      "kb_id": 1112,
+      "query": "想让机器读完一篇长文章后自动提炼出几句话概括，NLP 里这是什么技术？",
+      "gold_answer": "自动文本摘要，分抽取式和生成式两类",
+      "gold_chunk_ids": [
+        35493,
+        35494
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-064",
+      "category": "语义改写",
+      "kb_id": 1113,
+      "query": "下棋程序是怎么在轮到自己时提前推演后面好几步棋的？",
+      "gold_answer": "博弈搜索：通过博弈树展开与评估函数对未来局面推演选择最优走法",
+      "gold_chunk_ids": [
+        37700,
+        37701,
+        37702,
+        37703
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-065",
+      "category": "语义改写",
+      "kb_id": 1114,
+      "query": "新闻 App 每天推给我的内容是怎么从海量新闻里挑出来的？",
+      "gold_answer": "推荐系统应用场景之一：根据用户兴趣画像对新闻内容进行个性化筛选排序",
+      "gold_chunk_ids": [
+        38764
+      ],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-066",
+      "category": "语义改写",
+      "kb_id": 1115,
+      "query": "怎么衡量一个算法的快慢？说一个算法花了 0.1 秒就一定比 0.2 秒的那个快吗？",
+      "gold_answer": "用时间复杂度衡量算法效率增长趋势，而非具体运行时间；受数据规模与环境影响",
+      "gold_chunk_ids": [
+        40257,
+        40259,
+        40262,
+        40264
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-067",
+      "category": "语义改写",
+      "kb_id": 1116,
+      "query": "用计算机帮医生看片子做诊断，属于计算机视觉的哪类应用？",
+      "gold_answer": "医学图像分析，是计算机视觉的重要应用领域",
+      "gold_chunk_ids": [
+        41429,
+        41491
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-068",
+      "category": "语义改写",
+      "kb_id": 1126,
+      "query": "Python 程序怎么把处理结果保存到硬盘上的文本文件里？",
+      "gold_answer": "open 打开文件后用 write() 写入，操作完 close 关闭；也可用 with 语句",
+      "gold_chunk_ids": [
+        43550,
+        43556
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-069",
+      "category": "语义改写",
+      "kb_id": 1127,
+      "query": "不想从零手写网页样式，有什么现成工具能快速搭出好看的页面？",
+      "gold_answer": "Bootstrap 前端框架，提供网格系统与现成组件",
+      "gold_chunk_ids": [
+        44919,
+        44921,
+        46029,
+        46047
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-070",
+      "category": "语义改写",
+      "kb_id": 1128,
+      "query": "正式开发前先做个简易版给客户体验，确认方向对了再细化，这属于什么开发模型？",
+      "gold_answer": "原型模型：快速构造原型供用户评价，再逐步修正开发",
+      "gold_chunk_ids": [
+        47081,
+        47082,
+        47083,
+        47084
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-071",
+      "category": "组合检索",
+      "kb_id": 1110,
+      "query": "Java 中接口和抽象类有什么区别？分别适合什么场景？",
+      "gold_answer": "接口只定义方法契约（JDK8 前无实现），抽象类可含部分实现；多实现用接口、代码复用用抽象类",
+      "gold_chunk_ids": [
+        31918,
+        31927,
+        31928
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-072",
+      "category": "组合检索",
+      "kb_id": 1111,
+      "query": "MySQL 中存储过程和存储函数有什么区别？各自怎么创建？",
+      "gold_answer": "存储过程用 CALL 调用无返回值、函数有返回值可在 SQL 中调用；CREATE PROCEDURE / CREATE FUNCTION",
+      "gold_chunk_ids": [
+        34062,
+        34063,
+        34150,
+        34149
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-073",
+      "category": "组合检索",
+      "kb_id": 1112,
+      "query": "循环神经网络（RNN）的基本原理是什么？LSTM 是怎么改进它的？",
+      "gold_answer": "RNN 按时间步展开共享参数传递隐状态，但存在长程依赖梯度问题；LSTM 引入门控缓解",
+      "gold_chunk_ids": [
+        35646,
+        35647,
+        35650,
+        35651
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-074",
+      "category": "组合检索",
+      "kb_id": 1113,
+      "query": "A* 算法的基本思想是什么？启发性信息在搜索中起什么作用？",
+      "gold_answer": "A* 用评估函数 f=g+h 结合实际代价与启发估计引导搜索；启发性信息缩小搜索空间",
+      "gold_chunk_ids": [
+        37688,
+        37690,
+        37691,
+        37692,
+        37647,
+        37650,
+        37680,
+        37681
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-075",
+      "category": "组合检索",
+      "kb_id": 1114,
+      "query": "基于矩阵分解的推荐是怎么做的？参数为什么常用随机梯度下降来学习？",
+      "gold_answer": "把评分矩阵近似分解为用户/物品隐因子矩阵乘积；SGD 逐样本更新参数，收敛快、适合大规模",
+      "gold_chunk_ids": [
+        38999,
+        39003,
+        39010,
+        38978,
+        38981,
+        38983
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-076",
+      "category": "组合检索",
+      "kb_id": 1115,
+      "query": "迪杰斯特拉算法是怎么求最短路径的？克鲁斯科尔算法又是解决什么问题的？",
+      "gold_answer": "Dijkstra 求单源最短路径（贪心扩展）；Kruskal 求最小生成树（按边权排序避环）",
+      "gold_chunk_ids": [
+        40791,
+        40792,
+        40801,
+        40765,
+        40766,
+        40767,
+        40768
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-077",
+      "category": "组合检索",
+      "kb_id": 1116,
+      "query": "基于 Haar 特征和 AdaBoost 的人脸检测是怎么工作的？级联分类器起什么作用？",
+      "gold_answer": "Haar 特征提取矩形明暗模式，AdaBoost 挑选强分类器；级联结构快速拒绝非人脸区域，提速",
+      "gold_chunk_ids": [
+        42043,
+        42048,
+        42049,
+        42053,
+        42052,
+        42054
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-078",
+      "category": "组合检索",
+      "kb_id": 1126,
+      "query": "Python 中子类怎么继承父类的属性和方法？子类怎么重写父类的方法？",
+      "gold_answer": "子类定义时以父类为参数获得其属性方法；同名方法重写覆盖父类实现，super() 可调用父类版本",
+      "gold_chunk_ids": [
+        43668,
+        43669,
+        43670,
+        43674
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-079",
+      "category": "组合检索",
+      "kb_id": 1127,
+      "query": "jQuery 的后代元素选择器怎么写？它和普通标签选择器有什么不同？",
+      "gold_answer": "后代选择器 ancestor descendant 选取祖先内所有指定后代，作用于层级关系；标签选择器按标签名全局匹配",
+      "gold_chunk_ids": [
+        45820,
+        45268,
+        45270,
+        45816
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-080",
+      "category": "组合检索",
+      "kb_id": 1128,
+      "query": "数据流图中使用哪些符号？外部实体、加工和数据流分别怎么表示？",
+      "gold_answer": "数据流图用外部实体（方框）、加工（圆/圆角矩形）、数据流（箭头）、数据存储（开口矩形）描述系统数据加工过程",
+      "gold_chunk_ids": [
+        47283,
+        47285,
+        47287
+      ],
+      "difficulty": "medium"
+    },
+    {
+      "id": "qa-081",
+      "category": "跨Chunk",
+      "kb_id": 1110,
+      "query": "Java 的异常处理机制是怎么运作的？运行时异常和编译期异常有什么区别？",
+      "gold_answer": "try-catch-finally 捕获处理；运行时异常编译不强制处理（如空指针），编译期异常必须捕获或声明",
+      "gold_chunk_ids": [
+        32092,
+        32093,
+        32099,
+        32100
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-082",
+      "category": "跨Chunk",
+      "kb_id": 1111,
+      "query": "E-R 图有哪些基本元素？E-R 模型转换成关系模型时一对一联系怎么处理？",
+      "gold_answer": "E-R 图含实体、属性、联系；一对一联系可将任一端主键放入另一端作外键，或合并实体",
+      "gold_chunk_ids": [
+        33361,
+        33401,
+        33402
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-083",
+      "category": "跨Chunk",
+      "kb_id": 1112,
+      "query": "知识图谱构建中，知识抽取和知识表示学习分别要解决什么问题？",
+      "gold_answer": "知识抽取从非结构化文本中抽取实体/关系三元组；知识表示学习把实体与关系映射为低维向量",
+      "gold_chunk_ids": [
+        36355,
+        36356,
+        36396
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-084",
+      "category": "跨Chunk",
+      "kb_id": 1113,
+      "query": "人工智能里状态空间表示法和产生式系统这两种知识表示方法分别是什么？",
+      "gold_answer": "状态空间用（初始态、操作、目标态）三元组描述求解过程；产生式系统由规则库、综合数据库、控制系统构成",
+      "gold_chunk_ids": [
+        37608,
+        37609,
+        37615,
+        37616,
+        37818,
+        37821,
+        37822
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-085",
+      "category": "跨Chunk",
+      "kb_id": 1114,
+      "query": "推荐系统要解决的信息超载是什么？它有什么价值？经历了怎样的发展历程？",
+      "gold_answer": "信息超载指海量信息超出用户处理能力；推荐系统个性化分发提效；从协同过滤起步到深度学习多阶段演进",
+      "gold_chunk_ids": [
+        38739,
+        38740,
+        38747,
+        38749,
+        38748
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-086",
+      "category": "跨Chunk",
+      "kb_id": 1115,
+      "query": "图的存储方式有哪些？邻接矩阵和邻接表分别适合什么场景？",
+      "gold_answer": "邻接矩阵用二维数组存边关系，适合稠密图；邻接表用链表存每个顶点的邻接点，适合稀疏图",
+      "gold_chunk_ids": [
+        40739,
+        40740,
+        40741,
+        40742,
+        40744,
+        40745,
+        40746,
+        40747
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-087",
+      "category": "跨Chunk",
+      "kb_id": 1116,
+      "query": "计算机视觉在智能机器人、智能监控和日常应用中分别有哪些具体应用？",
+      "gold_answer": "机器人导航与操作、安防监控目标检测追踪、人脸识别与图像搜索等日常应用",
+      "gold_chunk_ids": [
+        41428,
+        41489,
+        41490,
+        41431,
+        41494,
+        41432,
+        41495
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-088",
+      "category": "跨Chunk",
+      "kb_id": 1127,
+      "query": "CSS 的定位方式有哪几种？固定定位和相对定位分别怎么工作？",
+      "gold_answer": "CSS 定位含 static/relative/absolute/fixed；fixed 相对浏览器窗口固定，relative 相对自身原位置偏移",
+      "gold_chunk_ids": [
+        45415,
+        45417,
+        45418,
+        45419,
+        45420
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-089",
+      "category": "跨Chunk",
+      "kb_id": 1128,
+      "query": "软件项目开始前可行性分析报告要写什么？项目成本怎么估算？",
+      "gold_answer": "可行性分析从技术、经济、操作等维度论证项目可行性；成本估算用代码行、功能点等模型估算",
+      "gold_chunk_ids": [
+        46920,
+        47220,
+        47238,
+        47187,
+        47188,
+        47190
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-090",
+      "category": "跨Chunk",
+      "kb_id": 1129,
+      "query": "Linux 的 /etc/passwd 和 /etc/group 两个文件分别记录了什么信息？",
+      "gold_answer": "/etc/passwd 存用户账号基本信息（用户名、UID、主目录、Shell）；/etc/group 存用户组名、GID 与组成员",
+      "gold_chunk_ids": [
+        49335,
+        49336,
+        49338,
+        49339,
+        49384,
+        49385,
+        49386
+      ],
+      "difficulty": "hard"
+    },
+    {
+      "id": "qa-091",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "怎么准备雅思写作考试？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-092",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "长跑之前应该怎么热身才能避免拉伤？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-093",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "劳动合同里试用期最长可以约定多久？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-094",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "怎么自己在家做一杯拿铁咖啡？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-095",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "摄影中大光圈和长曝光分别适合拍什么场景？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-096",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "中国古代科举考试殿试的前三名分别叫什么？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-097",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "帆船逆着风行驶为什么也能前进？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-098",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "钢琴十级考试一般选哪些曲目？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-099",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "墨水瓶的墨水为什么会沿着纸巾往上爬？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
+    },
+    {
+      "id": "qa-100",
+      "category": "无答案",
+      "kb_id": null,
+      "query": "标准游泳池的水温一般维持在多少度？",
+      "gold_answer": "",
+      "gold_chunk_ids": [],
+      "difficulty": "easy"
     }
   ]
 }

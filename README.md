@@ -49,26 +49,29 @@
 
 ## 实测效果
 
-50 条评价集（精确术语 / 语义改写 / 组合检索 / 跨Chunk / 无答案 各 10 条），12 个教材知识库；双层切分下仅 Child 建索引，命中后回填 Parent。40 条有答案 query 的排序口径：
+评价集 v0.4 共 100 条（精确术语 / 语义改写 / 组合检索 / 跨Chunk / 无答案 各 20 条），12 个教材知识库；双层切分下仅 Child 建索引，命中后回填 Parent。80 条有答案 query 的排序口径：
 
-| 方案 | Hit@5 | GoldRecall@5 | MRR@10 | 平均检索延迟 |
-|---|---|---|---|---|
-| A 仅 BM25 | 65.0% | 43.6% | 0.4817 | 30.5 ms |
-| B 仅 Dense | 82.5% | 53.3% | 0.5956 | 160.6 ms |
-| C Hybrid + RRF | 80.0% | 53.7% | 0.5679 | 137.0 ms |
-| **D + Reranker** | 77.5% | 45.5% | **0.6738** | 1.81 s（P95 2.57 s；正常约 0.3 s，均值受外部 API 波动影响） |
+| 方案 | Hit@5 | GoldRecall@5 | MRR@10 | Hit@1 | 平均检索延迟 |
+|---|---|---|---|---|---|
+| A 仅 BM25 | 70.0% | 40.0% | 0.5030 | 36.3% | 17.4 ms |
+| B 仅 Dense | 81.3% | 48.1% | 0.5894 | 45.0% | 150.3 ms |
+| C Hybrid + RRF | 80.0% | 47.1% | 0.5879 | 43.8% | 134.5 ms |
+| **D + Reranker** | 80.0% | 41.5% | **0.6923** | **60.0%** | 1.74 s（P95 2.35 s；正常约 0.3 s，均值受外部 API 波动影响） |
 
 读数：
 
-- Dense 单路显著强于 BM25（Hit@5 82.5% vs 65.0%），语义改写类是共同短板（A 30% / B 50% / D 40%），这正是引入 Query 改写的动机
-- Reranker 是排序增益的主要来源：MRR@10 0.5679 → 0.6738（+18.6%）；D 的 Hit@5 / GoldRecall 低于 C 属预期——精排以单块相关性为目标，多 gold 的跨 Chunk 覆盖会下降
-- 10 query 试点里最典型的一条语义改写 query：「怎么让计算机判断两句话表达的意思是否接近」，答案段落无任何字面词——BM25 未命中 → Dense 第 5 → RRF 仍第 5 → Reranker 提到第 1
+- Dense 单路强于 BM25（Hit@5 81.3% vs 70.0%），语义改写类仍是共同短板，这正是引入 Query 改写的动机
+- Reranker 是排序增益的主要来源：MRR@10 0.5879 → 0.6923（+17.8%），Hit@1 43.8% → 60.0%（把最相关的块排到第 1 位）；D 的 Hit@5 / GoldRecall 低于 B/C 属预期——精排以单块相关性为目标，多 gold 的跨 Chunk 覆盖会下降
+- Parent 口径下 D 优势更明显：MRR@10 0.7025 vs C 0.5944（回填父块后精排收益进一步放大）
+- 典型案例：语义改写 query「怎么让计算机判断两句话表达的意思是否接近」答案段落无任何字面词——BM25 未命中 → Dense 第 5 → RRF 仍第 5 → Reranker 提到第 1
 
-方案间差异的显著性（`scripts/significance_test.py`，40 条配对 query，详见 [`data/eval/significance_test_results.json`](data/eval/significance_test_results.json)）：
+方案间差异的显著性（`scripts/significance_test.py`，80 条配对 query，详见 [`data/eval/significance_test_results_v04.json`](data/eval/significance_test_results_v04.json)）：
 
-- D vs C：ΔMRR@10 = +0.106，paired bootstrap 95% CI [+0.0002, +0.214] 不含 0（p=0.0496），Wilcoxon p=0.057——**精排在 RRF 融合之上有真实增益，但受 40 条样本量限制仅边缘显著**
-- D vs B：ΔMRR@10 = +0.078，CI 含 0（p=0.176）——较单路 Dense 基线方向一致但未达显著，不能声称「显著优于所有基线」
-- Hit@10：D 92.5% 为四方案最优（McNemar 方向一致但计数少未达显著）；@1/@5/@10 敏感性表见结果 JSON
+- D vs C：ΔMRR@10 = +0.104，Wilcoxon p=0.024，paired bootstrap 95% CI [+0.018, +0.194] 不含 0（p=0.018）——**精排在 RRF 融合之上有真实增益，达到显著**
+- D vs B：ΔMRR@10 = +0.103，Wilcoxon p=0.031，bootstrap CI [+0.014, +0.195]（p=0.025）——显著优于单路 Dense 基线
+- Parent 口径下结论更强：D vs C p=0.016 / 0.008，D vs B p=0.035 / 0.029，全部显著
+- Hit@10：D 91.3% 为四方案最优（McNemar 方向一致但计数少未达显著）；@1/@5/@10 敏感性表见结果 JSON
+- 对比 50 条时代（40 条有效 query）：当时 D vs C 仅边缘显著（p=0.057）、D vs B 不显著（p=0.176），样本量翻倍后结论由「方向一致」变为「统计显著」——评价集扩充的直接价值
 
 端到端与流式（20 query 抽样，串行口径）：
 
@@ -85,9 +88,10 @@ TTFT 的收益来自把 Query 改写移出流式链路（非流式仍保留）�
 ```bash
 python scripts/run_evaluation.py                  # 检索层：A/B/C/D 四方案
 python scripts/run_evaluation.py --rewrite        # 检索层：Query 改写前后对比
-python scripts/run_answer_eval.py --generate      # 答案层：跑 50 条，导出判定模板
+python scripts/run_answer_eval.py --generate      # 答案层：跑 100 条，导出判定模板
 python scripts/run_answer_eval.py --score         # 答案层：汇总已填分数的 CSV
 python scripts/run_answer_eval.py --compare       # 多模型：汇总各模型 *_score.json
+python scripts/calc_kappa.py --human <人工.csv> --ai <AI.csv>   # 双人标注一致性（Cohen's Kappa）
 python scripts/run_performance.py                 # 端到端延迟 + 5 并发
 python scripts/measure_ttft.py --label optimized  # 流式首 token 延迟
 python scripts/significance_test.py               # 方案间显著性检验 + @1/@5/@10 敏感性表
@@ -97,13 +101,32 @@ python scripts/significance_test.py               # 方案间显著性检验 + @
 
 ## 答案层评价与多模型对比
 
-检索指标只说明「找没找到证据」，不说明「答案对不对」。为此用同源 50 条评价集跑完整链路（检索 → 拒答 → 生成 → 引用），按统一口径逐条判定：
+检索指标只说明「找没找到证据」，不说明「答案对不对」。为此用同源 100 条评价集（v0.4）跑完整链路（检索 → 拒答 → 生成 → 引用），按统一口径逐条判定：
 
 - `answer_score`：1 = 与 gold 语义一致 / 0.5 = 部分正确（遗漏或多余但不矛盾）/ 0 = 错误
 - `citation_score`：1 = 引用支撑答案（文档与页码正确）/ 0 = 错位、缺失或无引用
 - 无答案类只看是否正确拒答；端到端正确率把「答对」与「正确拒答」合并计分
 
-同一评价集、同一检索链路（Rerank 固定），只替换生成模型：
+**双人标注与一致性校验**：人工标注与 AI 独立标注双盲并行（`scripts/calc_kappa.py`），结果见 [`data/eval/kappa_results.json`](data/eval/kappa_results.json)：
+
+- `answer_score`：原始一致率 90.0%，Cohen's κ = 0.717（substantial；序数线性加权 κ = 0.845），8 条分歧均为「AI 判 1 / 人工判 0.5」，仲裁采纳更严格的人工判定
+- `citation_score`：预仲裁一致率 76.2%、κ = 0——分歧 19 条全部为单方向（人工 0 / AI 1），根因是 AI 侧只验证「引用存在且表面相关」，人工侧回语料原文逐条核对页码后发现引用错位；仲裁采纳核验结果，分歧呈系统性恰好说明单标注员会漏掉此类偏差，双人流程有效
+- 27 条分歧仲裁后达成 100% 一致，定稿 [`answer_eval_DeepSeek-V3_final.csv`](data/eval/answer_eval_DeepSeek-V3_final.csv)
+
+DeepSeek-V3 在 100 条定稿口径下的答案层指标（[`answer_eval_DeepSeek-V3_score.json`](data/eval/answer_eval_DeepSeek-V3_score.json)）：
+
+| 指标 | 值 |
+|---|---|
+| 答案正确率（有答案类 80 条） | 86.2% |
+| 引用准确率 | 76.2% |
+| 误拒率 | 0.0% |
+| 正确拒答率（无答案类 20 条） | 100% |
+| 端到端正确率 | 89.0% |
+| 平均响应时间 | 10.20 s（中位 9.91 / P95 25.71 s） |
+
+分类别答案正确率：精确术语 92.5% > 组合检索 87.5% > 语义改写 85.0% > 跨Chunk 80.0%——组合与跨 Chunk 类需要多块证据协同，仍是检索层的改进方向。
+
+旧 50 条单人口径的三模型对比（历史结果，供参考）：
 
 | 模型 | 答案正确率 | 引用准确率 | 误拒率 | 正确拒答率 | 端到端正确率 | 中位 / P95 延迟 |
 |---|---|---|---|---|---|---|
@@ -111,11 +134,9 @@ python scripts/significance_test.py               # 方案间显著性检验 + @
 | Qwen2.5-72B-Instruct | 97.5% | 100% | 2.5% | 100% | 98.0% | 8.32 / 17.63 s |
 | GLM-4.5-Air | 95.0% | 92.1% | 5.0% | 100% | 96.0% | 11.89 / 21.00 s |
 
-结论：
+注意：旧口径引用准确率虚高（单人判定未回原文核实页码），100 条双人核验口径下引用错位被真实暴露（76.2%），两个数字不可直接对比。
 
-- 三个模型答案正确率与拒答能力接近（95.0%~97.5%，无答案类均 100% 正确拒答），生成模型不是当前主要瓶颈
-- GLM 的差距集中在引用：3 条把引用写成「文档1」「[1] [2]」等占位/不规范格式，引用准确率降至 92.1%
-- 共同短板是「有资料却判无答案」的误拒（Qwen 1 条、GLM 2 条、DeepSeek 0 条）与跨 Chunk 多证据类；后续优先改检索与 Context 组装，而不是换更大的生成模型
+**两层拒答防线的实证**：100 条口径下检索层阈值已不可分（无答案类最高 top_score 0.794 > 有答案类最低 0.146，`separable=false`）——无答案题 qa-025（光合作用）的 top1 误命中推荐系统书中的 LaTeX 公式块、qa-021（Kubernetes）得分 0.766，属检索层阈值误报；但 LLM 生成层在证据约束 Prompt 下对这 20 条无答案题**全部正确拒答**，未产生幻觉回答。结论：检索层阈值负责拦截低分噪声，生成层负责兜住检索层的误报，两层组合下正确拒答率 100%、误拒率 0%，暂不调整阈值。
 
 ## 功能一览
 
@@ -316,7 +337,7 @@ $env:PYTHONPATH="."
 | `EMBEDDING_MODEL` / `RERANKER_MODEL` | `BAAI/bge-large-zh-v1.5` / `BAAI/bge-reranker-v2-m3` | 换 Embedding 模型必须同步改 `EMBEDDING_DIM` 并重建索引 |
 | `BM25_TOP_K` / `DENSE_TOP_K` / `RRF_K` / `RRF_TOP_M` / `RERANK_TOP_N` | 20 / 20 / 60 / 15 / 5 | 检索链路参数，取值依据见上文实测 |
 | `RERANK_PARENT_DEDUP` | true | 精排候选按 Parent 去重（同一父块只保留名次最高的 Child） |
-| `REFUSAL_TOP_SCORE_THRESHOLD` | 0.117（config 兜底 0.25） | 硬拒答阈值，**仅在精排成功时生效**；双层结构下按无答案类分数分布重新标定 |
+| `REFUSAL_TOP_SCORE_THRESHOLD` | 0.117（config 兜底 0.25） | 硬拒答阈值，**仅在精排成功时生效**；100 条口径下有答案/无答案分数区间重叠（`separable=false`），阈值不再单独承担全部拒答职能，误报由生成层兜底（见「两层拒答防线的实证」） |
 | `QUERY_REWRITE_ENABLED` / `QUERY_REWRITE_STREAM_ENABLED` | true / false | 非流式改写开、流式改写关（优先 TTFT）；两种失败都回退原话 |
 | `MAX_HISTORY_MESSAGES` / `MAX_HISTORY_CHARS` | 6 / 2000 | 多轮上下文注入上限（按字符预算从新到旧截断） |
 | `QA_CACHE_ENABLED` / `QA_CACHE_TTL_SECONDS` | true / 3600 | QA 缓存开关与 TTL |
@@ -408,13 +429,14 @@ cd backend
 
 ## 当前状态与路线图
 
-已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本与方案间显著性检验、368 个测试与 43 项接口级功能回归、全栈容器化部署（Compose 5 服务 + Nginx 反代，已上云验证）。
+已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本与方案间显著性检验（100 条 v0.4 口径下 D 方案增益全部显著）、答案层评价集扩充至 100 条并完成双人标注一致性校验（κ=0.717）、368 个测试与 43 项接口级功能回归、全栈容器化部署（Compose 5 服务 + Nginx 反代，已上云验证）。
 
 尚未完成（欢迎 Issue / PR）：
 
 - [ ] 检索失败案例自动归因（当前靠人工查看 `retrieval_logs`）
-- [ ] 答案层评价集扩充与双人标注一致性校验（当前 50 条为单人判定）
+- [x] 答案层评价集扩充与双人标注一致性校验（v0.4：100 条，κ=0.717，27 条分歧已仲裁定稿）
 - [ ] 前端组件级测试与 CI 流水线
+- [ ] 多模型对比在 100 条双人口径下重跑（当前为旧 50 条单人口径）
 
 ## 许可证
 
