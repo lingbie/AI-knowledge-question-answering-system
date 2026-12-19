@@ -190,19 +190,26 @@ def build_context(chunks: list[RetrievedChunk], doc_names: dict[int, str] | None
 
 
 def build_rag_messages(
-    query: str, context: str, history: list[dict] | None = None
+    query: str,
+    context: str,
+    history: list[dict] | None = None,
+    summary: str | None = None,
 ) -> list[dict]:
-    """组装 RAG 对话消息：system 回答规则 +（可选）多轮历史 + user（参考资料 + 问题 + 作答要求）。
+    """组装 RAG 对话消息：system 回答规则（+ 早期对话摘要）+（可选）多轮历史 + user（参考资料 + 问题）。
 
     history 为 [{"role": "user"|"assistant", "content": str}]，按时间正序插在 system 之后，
-    让模型能解析「它/这个/上面提到」等指代；检索仍只用当前 query，历史仅进 Prompt。
+    让模型能解析「它/这个/上面提到」等指代；summary 为滚动摘要（历史窗口之外的早期对话压缩），
+    附在 system 末尾供模型感知最开始的目标与事实；检索仍只用当前 query，二者仅进 Prompt。
     """
     user = (
         f"【参考资料】\n{context}\n\n"
         f"【问题】\n{query}\n\n"
         "请严格依据上述参考资料回答问题，并按 [文档名-页码] 格式标注引用；资料不足则按规定拒答。"
     )
-    messages = [{"role": "system", "content": RAG_SYSTEM_PROMPT}]
+    system_content = RAG_SYSTEM_PROMPT
+    if summary:
+        system_content += f"\n\n【早期对话摘要】（更早的对话已压缩，供理解上下文参考）\n{summary}"
+    messages = [{"role": "system", "content": system_content}]
     for m in history or []:
         role = m.get("role")
         content = (m.get("content") or "").strip()
@@ -226,6 +233,7 @@ def generate_answer(
     top_n: int | None = None,
     message_id: int | None = None,
     history: list[dict] | None = None,
+    summary: str | None = None,
 ) -> AnswerResult:
     """RAG 答案生成：检索 Top-N 证据 -> 组装 Context -> RAG Prompt -> DeepSeek-V3 生成。
 
@@ -235,6 +243,7 @@ def generate_answer(
     - 空 query 或检索无证据：短路返回拒答，不调用 LLM（省生成开销、避免无依据幻觉）
     - message_id 非空且 db 非空：将本次检索的各阶段结果落 retrieval_logs（Day 30 问答流程关联 assistant 消息）
     - history：多轮上下文（[{"role","content"}]，不含本轮问题），仅注入 Prompt；检索仍只用 query
+    - summary：滚动摘要（历史窗口之外早期对话的压缩结果），注入 system prompt；检索不使用
     - 返回 AnswerResult，含答案 + 证据 + 分数 + 分段延迟 + Token，供 Day 28-30 复用
     """
     query = (query or "").strip()
@@ -285,7 +294,7 @@ def generate_answer(
     chunks = expand_to_parents(db, chunks)
     doc_names = _resolve_doc_names(db, chunks)
     context = build_context(chunks, doc_names)
-    messages = build_rag_messages(query, context, history=history)
+    messages = build_rag_messages(query, context, history=history, summary=summary)
     svc = llm or _default_llm
     resp = svc.chat(messages)
 

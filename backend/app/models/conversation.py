@@ -19,6 +19,12 @@ class Conversation(Base):
         comment="所属知识库；NULL 表示「全部知识库」不限定",
     )
     title: Mapped[str] = mapped_column(String(200), default="新会话", comment="会话标题，默认取首个提问")
+    summary: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="滚动摘要：历史超出上下文窗口的早期对话压缩结果，供多轮生成理解上下文"
+    )
+    summary_upto_message_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, comment="滚动摘要已覆盖到的最后一条消息 id（增量更新的游标）"
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
 
     messages: Mapped[list["Message"]] = relationship(back_populates="conversation", cascade="all, delete-orphan")

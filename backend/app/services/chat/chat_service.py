@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.dependencies import get_public_kb_ids
 from app.models import Conversation, KnowledgeBase, Message
+from app.services.chat.rolling_summary import get_summary_for_prompt
 from app.services.llm.siliconflow_service import LLMService
 from app.services.rag import qa_cache
 from app.services.rag.citation_service import build_citations
@@ -93,14 +94,14 @@ def _scope(db: Session, kb_id: int | None) -> tuple[int | str, int, int | list[i
     return "all", agg, public_ids
 
 
-def _recent_history(
+def _recent_history_messages(
     db: Session,
     conversation_id: int,
     *,
     limit: int | None = None,
     char_budget: int | None = None,
-) -> list[dict]:
-    """读取本会话最近若干条历史消息（不含本轮问题），供多轮上下文注入 Prompt。
+) -> list[Message]:
+    """读取本会话最近窗口内的历史消息（不含本轮问题），按时间正序返回 ORM 列表。
 
     - 先按 id 倒序取最近 limit 条，再从新到旧按字符预算累计（放不下就丢弃更早的整条），
       最后翻转为时间正序；避免历史无限增长把 Prompt / Token 成本放大
@@ -126,6 +127,18 @@ def _recent_history(
         picked.append(m)
         used += len(content)
     picked.reverse()
+    return picked
+
+
+def _recent_history(
+    db: Session,
+    conversation_id: int,
+    *,
+    limit: int | None = None,
+    char_budget: int | None = None,
+) -> list[dict]:
+    """读取本会话最近若干条历史消息（dict 形式，供多轮上下文注入 Prompt）。"""
+    picked = _recent_history_messages(db, conversation_id, limit=limit, char_budget=char_budget)
     return [{"role": m.role, "content": (m.content or "").strip()} for m in picked]
 
 
@@ -153,8 +166,11 @@ def ask(
     if first and (conversation.title or DEFAULT_TITLE) == DEFAULT_TITLE:
         conversation.title = query[:200] or DEFAULT_TITLE
 
-    # 多轮上下文：在写入本轮消息之前取近期历史（追问的指代/省略靠它补齐）
-    history = _recent_history(db, conversation.id)
+    # 多轮上下文：在写入本轮消息之前取近期历史（追问的指代/省略靠它补齐）；
+    # 历史超出窗口的更早消息压缩进滚动摘要，随 Prompt 注入（长对话不丢最开始的信息）
+    recent = _recent_history_messages(db, conversation.id)
+    history = [{"role": m.role, "content": (m.content or "").strip()} for m in recent]
+    summary = get_summary_for_prompt(db, conversation, recent, llm=llm)
 
     user_msg = Message(conversation_id=conversation.id, role="user", content=query)
     db.add(user_msg)
@@ -196,7 +212,7 @@ def ask(
 
     ans: AnswerResult = generate_answer(
         query, kb_ids, db=db, llm=llm, dense_retriever=dense_retriever,
-        reranker=reranker, message_id=a_msg.id, history=history,
+        reranker=reranker, message_id=a_msg.id, history=history, summary=summary,
     )
     citations = build_citations(ans.chunks, ans.doc_names)
     a_msg.content = ans.answer
@@ -205,7 +221,7 @@ def ask(
     db.commit()
     db.refresh(a_msg)
 
-    if not history:
+    if not history and not summary:
         qa_cache.set(query, scope, scope_version, {
             "answer": ans.answer,
             "citations": citations,
@@ -259,8 +275,11 @@ def ask_stream(
         conversation.title = query[:200] or DEFAULT_TITLE
         db.commit()
 
-    # 多轮上下文：在写入本轮消息之前取近期历史（追问的指代/省略靠它补齐）
-    history = _recent_history(db, conversation.id)
+    # 多轮上下文：在写入本轮消息之前取近期历史（追问的指代/省略靠它补齐）；
+    # 历史超出窗口的更早消息压缩进滚动摘要，随 Prompt 注入（长对话不丢最开始的信息）
+    recent = _recent_history_messages(db, conversation.id)
+    history = [{"role": m.role, "content": (m.content or "").strip()} for m in recent]
+    summary = get_summary_for_prompt(db, conversation, recent, llm=llm)
 
     # 用户消息与占位 assistant 消息一次提交（少一次 DB 往返，meta 事件更早发出）
     user_msg = Message(conversation_id=conversation.id, role="user", content=query)
@@ -290,7 +309,8 @@ def ask_stream(
         a_msg.latency_ms = int(round(llm_ms)) if llm_ms else None
         db.commit()
         # 缓存 key 只含 query：带历史生成的答案不一定适用于其他会话，故只读不写（防跨会话串答）
-        if cache and scope is not None and answer and not history and not done.get("error"):
+        if (cache and scope is not None and answer and not history and not summary
+                and not done.get("error")):
             qa_cache.set(query, scope, scope_version, {
                 "answer": answer,
                 "citations": citations,
@@ -333,6 +353,7 @@ def ask_stream(
         for ev in answer_stream(
             query, kb_ids, db=db, llm=llm, dense_retriever=dense_retriever,
             reranker=reranker, top_n=top_n, message_id=a_msg.id, history=history,
+            summary=summary,
         ):
             etype, data = ev["event"], ev["data"]
             if etype == "token":

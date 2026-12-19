@@ -109,6 +109,11 @@ class Settings(BaseSettings):
     # 检索仍只用当前问题（历史不参与召回，避免噪声），历史按字符预算从新到旧截断防 Prompt 膨胀。
     MAX_HISTORY_MESSAGES: int = 6
     MAX_HISTORY_CHARS: int = 2000
+    # 滚动摘要：历史消息超出上述窗口被丢弃时，用 LLM 把被丢弃的更早消息压缩成一段摘要
+    # 存入 conversations.summary 并随 Prompt 注入，避免长对话丢失最开始的信息
+    ROLLING_SUMMARY_ENABLED: bool = True
+    ROLLING_SUMMARY_MAX_CHARS: int = 600   # 摘要正文上限（超出截断）
+    ROLLING_SUMMARY_MAX_TOKENS: int = 400  # 摘要 LLM 调用输出上限
 
     # ---------- 拒答（Day 29 两层拒答） ----------
     # 硬拒答阈值：仅当 Reranker 精排成功(degraded=False)时，top_score 低于此值直接拒答、不调 LLM。

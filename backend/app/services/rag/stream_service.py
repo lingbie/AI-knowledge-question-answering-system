@@ -64,6 +64,7 @@ def answer_stream(
     top_n: int | None = None,
     message_id: int | None = None,
     history: list[dict] | None = None,
+    summary: str | None = None,
 ) -> Iterator[dict]:
     """RAG 流式答案生成：yield {"event", "data"} 序列（status/token/citations/done）。
 
@@ -71,6 +72,7 @@ def answer_stream(
     db 非空时自动收敛为公共库范围（私有库不召回）。
     message_id 非空且 db 非空时，将本次检索各阶段结果落 retrieval_logs（关联该 assistant 消息）。
     history：多轮上下文（[{"role","content"}]，不含本轮问题），仅注入 Prompt；检索仍只用 query。
+    summary：滚动摘要（历史窗口之外早期对话的压缩结果），注入 system prompt；检索不使用。
     """
     query = (query or "").strip()
     if not query:
@@ -140,7 +142,7 @@ def answer_stream(
     # 阶段二：流式生成
     yield _ev("status", {"stage": "generating", "message": "正在生成答案…"})
     context = build_context(chunks, doc_names)
-    messages = build_rag_messages(query, context, history=history)
+    messages = build_rag_messages(query, context, history=history, summary=summary)
     svc = llm or _default_llm
 
     parts: list[str] = []

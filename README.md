@@ -8,7 +8,7 @@
 
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776ab)
 ![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883)
-![Tests](https://img.shields.io/badge/tests-368%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-374%20passed-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
@@ -35,7 +35,7 @@
          ↓
      硬拒答判定：无证据 / top_score 过低 → 不调 LLM 直接拒答
          ↓
-     证据组装：Child 命中 → 回填同 Parent 正文（文档名 / 页码 / 章节）+ 近 6 条历史注入 Prompt
+     证据组装：Child 命中 → 回填同 Parent 正文（文档名 / 页码 / 章节）+ 近 6 条历史 + 滚动摘要注入 Prompt
          ↓
      生成（默认 DeepSeek-V3，可换 Qwen / GLM） → 逐段流式 → 软拒答检测 → 引用 + SSE 事件
 ```
@@ -160,9 +160,10 @@ DeepSeek-V3 在 100 条定稿口径下的答案层指标（[`answer_eval_DeepSee
 
 - 证据约束 Prompt（资料不足按规定拒答），答案逐 token 流式
 - 多轮上下文：带历史追问时注入近 6 条消息（上限 2000 字），并用 LLM 把「它 / 上述方法」补全为可独立检索的查询；首轮零额外开销
+- 滚动摘要：历史超出窗口被丢弃的更早消息，由 LLM 增量压缩成一段摘要存入 `conversations.summary`（游标 `summary_upto_message_id` 避免重复摘要），随 system prompt 注入，长对话仍保留最开始的目标与关键事实；摘要失败自动沿用旧摘要、不阻断问答
 - 引用溯源到片段级：文档名 / 页码 / 章节标题 / 片段预览 / 相关度分数，可经 API 独立取回
 - 两层拒答：生成前按证据与分数硬拒（省一次生成开销），生成后按拒答标志软兜底
-- QA 缓存 `qa:{kb_id}:{kb_version}:{sha256(query)}`，知识库版本递增使旧 key 自然失效；全库问答以 `scope=all` + 公共库版本之和为缓存维度（任一公共库变更即整体失效）；带历史生成的答案只读不写缓存（key 只含 query，防跨会话串答）
+- QA 缓存 `qa:{kb_id}:{kb_version}:{sha256(query)}`，知识库版本递增使旧 key 自然失效；全库问答以 `scope=all` + 公共库版本之和为缓存维度（任一公共库变更即整体失效）；带历史或滚动摘要生成的答案只读不写缓存（key 只含 query，防跨会话串答）
 
 **会话与治理**
 
@@ -340,6 +341,7 @@ $env:PYTHONPATH="."
 | `REFUSAL_TOP_SCORE_THRESHOLD` | 0.117（config 兜底 0.25） | 硬拒答阈值，**仅在精排成功时生效**；100 条口径下有答案/无答案分数区间重叠（`separable=false`），阈值不再单独承担全部拒答职能，误报由生成层兜底（见「两层拒答防线的实证」） |
 | `QUERY_REWRITE_ENABLED` / `QUERY_REWRITE_STREAM_ENABLED` | true / false | 非流式改写开、流式改写关（优先 TTFT）；两种失败都回退原话 |
 | `MAX_HISTORY_MESSAGES` / `MAX_HISTORY_CHARS` | 6 / 2000 | 多轮上下文注入上限（按字符预算从新到旧截断） |
+| `ROLLING_SUMMARY_ENABLED` / `ROLLING_SUMMARY_MAX_CHARS` / `ROLLING_SUMMARY_MAX_TOKENS` | true / 600 / 400 | 滚动摘要开关、摘要长度上限与 LLM 输出上限（超出窗口的早期消息增量压缩后注入 Prompt） |
 | `QA_CACHE_ENABLED` / `QA_CACHE_TTL_SECONDS` | true / 3600 | QA 缓存开关与 TTL |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | 384 / 64 | 切片 token 预算与重叠 |
 | `PARENT_CHUNK_SIZE` / `CHILD_CHUNK_SIZE` | 768 / 256 | 父子双层切分粒度（Parent 供生成，Child 供检索） |
@@ -364,11 +366,11 @@ $env:PYTHONPATH="."
 │   │   │   ├── retrieval/    # Query 改写 · BM25 · Dense · RRF · Qdrant · Embedding · 建库 · 进度 · 检索日志
 │   │   │   ├── rerank/       # Cross-Encoder 精排（含降级）
 │   │   │   ├── rag/          # 生成 · 流式 · 引用 · 拒答 · 缓存
-│   │   │   └── chat/         # 会话编排（落库 + 缓存 + 流式）
+│   │   │   └── chat/         # 会话编排（落库 + 缓存 + 流式 + 滚动摘要）
 │   │   └── utils/            # Token 估算（切分与发送共用口径）
 │   ├── alembic/versions/     # 迁移：初始表结构 / 会话 kb_id 可空 / 知识库 owner / 版本流水
 │   ├── scripts/              # 评测：run_evaluation · run_answer_eval · significance_test · run_performance · measure_ttft · run_functional_tests；工具：init_admin · build_vector_index · probe_retrieval_breakdown · ocr_textbook · ocr_quality · load_kb · check_kb · fix_degenerate_chunks
-│   ├── tests/                # 368 个单元与集成测试
+│   ├── tests/                # 374 个单元与集成测试
 │   └── .env.example
 ├── frontend/
 │   └── src/{api,router,stores,styles,views}
@@ -393,7 +395,7 @@ $env:PYTHONPATH="."
 | `documents` | 文档元信息 | `hash`（同库去重）、`status ∈ {pending, processing, completed, failed}` |
 | `document_chunks` | 检索最小单元 | `parent_chunk_id`（双层结构：Child 指向 Parent，Parent 不建索引）、`page_no` / `section_title`（引用溯源）、`chunk_hash`、`vector_point_id`（关联 Qdrant） |
 | `kb_version_logs` | 版本流水 | `action ∈ {create, document_add, document_delete, reindex}`、`prev_version → version`、`operator_id`、`detail` |
-| `conversations` / `messages` | 会话与问答 | `kb_id` 可为 NULL（全库会话）；消息带 `citations_json`、`latency_ms` |
+| `conversations` / `messages` | 会话与问答 | `kb_id` 可为 NULL（全库会话）；`summary` / `summary_upto_message_id` 为滚动摘要及其增量游标；消息带 `citations_json`、`latency_ms` |
 | `retrieval_logs` | 逐次检索快照 | `retriever_type ∈ {bm25, dense, hybrid, hybrid_rerank}`、`results_json`、`latency_ms` |
 | `feedbacks` | 回答评价 | `score ∈ {1, -1}`、`comment` |
 
@@ -404,7 +406,7 @@ $env:PYTHONPATH="."
 ```bash
 cd backend
 .\venv\Scripts\python.exe -m pytest tests -q      # Linux/macOS: python -m pytest tests -q
-# 当前：368 passed（实测 157.01s，约 2 分 37 秒）
+# 当前：374 passed（实测 138.59s，约 2 分 19 秒）
 ```
 
 - 接口级功能回归：`scripts/run_functional_tests.py` 对运行中的服务跑 43 项 HTTP 用例（25 项功能 + 18 项异常/安全），不依赖 pytest 环境
@@ -417,7 +419,7 @@ cd backend
 几个「为什么不做」和「为什么这样做」，都是踩过坑之后的结论：
 
 - **版本流水不提供回滚。** 只记录变更事实与摘要，不保存历史 chunk 正文与向量副本。回滚需要为每个版本保留全套切片副本，存储成本随语料规模线性增长，收益却远低于「重建索引」这条已经够用的路径。
-- **全库问答用聚合版本做缓存维度。** `scope=all` 时取全部公共库 `version` 之和，任一公共库变更即整体失效；宁可变更多次也不返回陈旧答案。带历史生成的答案只读不写缓存——key 只含 query，写进去会被其他会话误用。
+- **全库问答用聚合版本做缓存维度。** `scope=all` 时取全部公共库 `version` 之和，任一公共库变更即整体失效；宁可变更多次也不返回陈旧答案。带历史或滚动摘要生成的答案只读不写缓存——key 只含 query，写进去会被其他会话误用。
 - **缓存 Key 必须含 `kb_id`。** 各知识库 version 都从 1 起，只用 version + query hash 会跨库碰撞。
 - **拒答阈值按「无答案类」分布标定，且 `degraded` 时不套用。** 无答案类 120 个样本（10 query × 12 库）在 D 方案下的 top_score 分布为 p50=0.0146 / p75=0.0688 / p90=0.1979 / **max=0.7941**，与有答案组最低分 0.1496 **不可完全分离**（评测脚本判定 `separable: false`）。取 0.117 只能硬拒 83.3%（100/120），其余 16.7% 由生成后软拒答兜底——这正是两层拒答设计存在的意义，任何单阈值都做不到「彻底无关全挡住、有答案全放行」。降级后的 RRF 分与精排分量纲不同，混用阈值更是错上加错。
 - **检索用 Child、生成用 Parent，精排前按 Parent 去重。** 细粒度 Child 提升匹配精度，但同父块的多个 child 同时进精排会互相挤占 Top-N 名额。同一评价集上去重前后对比：MRR@10 **0.6492 → 0.6738（+3.8%）**、跨 Chunk 类 Hit@5 0.8 → 0.9；代价是 Hit@5 0.800 → 0.775、GoldRecall@5 0.5233 → 0.455（同父块的多个 gold 在去重后 Top-5 只能覆盖一个 child，部分属评价口径效应——生成时反正会回填整个父块）。净收益为正，但不是「无损」。
@@ -429,7 +431,7 @@ cd backend
 
 ## 当前状态与路线图
 
-已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本与方案间显著性检验（100 条 v0.4 口径下 D 方案增益全部显著）、答案层评价集扩充至 100 条并完成双人标注一致性校验（κ=0.717）、368 个测试与 43 项接口级功能回归、全栈容器化部署（Compose 5 服务 + Nginx 反代，已上云验证）。
+已具备：完整入库/检索/生成链路、父子双层切分、Query 改写、多轮上下文（滑动窗口 + 滚动摘要）、SSE 流式、引用与两层拒答、会话与缓存、权限与版本流水、扫描版 OCR 工作流、检索层/答案层/多模型/性能/TTFT 评测脚本与方案间显著性检验（100 条 v0.4 口径下 D 方案增益全部显著）、答案层评价集扩充至 100 条并完成双人标注一致性校验（κ=0.717）、374 个测试与 43 项接口级功能回归、全栈容器化部署（Compose 5 服务 + Nginx 反代，已上云验证）。
 
 尚未完成（欢迎 Issue / PR）：
 
