@@ -1,0 +1,24 @@
+# ===========================================================
+# 宿主机 80 端口按域名分流网关（仅生产服务器使用，叠加在 docker-compose.yml 上）
+# 背景：80 端口原被微商城占用；知识问答系统公网端口为 8080。
+#       本网关用 host 网络监听 80，按 Host 分流：
+#         zhishiwendaxitong.cn / www.zhishiwendaxitong.cn -> 127.0.0.1:8080（知识问答系统）
+#         其他 Host（公网 IP / 微商城域名）               -> 127.0.0.1:8081（微商城）
+# 使用前提：微商城 web 端口改为 127.0.0.1:8081:80（/opt/my-shop/docker-compose.prod.yml）
+# 启动：docker compose -f docker-compose.yml -f docker-compose.gateway.yml up -d router
+# ===========================================================
+name: knowledge-qa
+
+services:
+  router:
+    image: nginx:alpine
+    container_name: kqa-router
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    network_mode: host
+    volumes:
+      - ./router/nginx.conf:/etc/nginx/conf.d/default.conf:ro
