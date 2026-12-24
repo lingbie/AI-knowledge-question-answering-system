@@ -58,6 +58,14 @@ function handleLogout() {
           <component :is="Component" />
         </router-view>
       </el-main>
+
+      <footer class="app-footer">
+        <a
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >湘ICP备2026063841号-1</a>
+      </footer>
     </div>
   </el-config-provider>
 </template>
@@ -99,5 +107,23 @@ function handleLogout() {
   overflow: auto;
   padding: 0;
   background: var(--el-bg-color-page);
+}
+.app-footer {
+  flex: 0 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: #fff;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.app-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+.app-footer a:hover {
+  color: var(--el-color-primary);
+  text-decoration: underline;
 }
 </style>

@@ -196,7 +196,7 @@ async function handleLogin() {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100vh;
+  height: calc(100vh - 28px);
   background: linear-gradient(135deg, #e0ecff 0%, #f5f7fa 100%);
 }
 .login-card {

@@ -446,7 +446,7 @@ onMounted(async () => {
 <style scoped>
 .history-page {
   display: flex;
-  height: calc(100vh - 60px);
+  height: calc(100vh - 88px);
   gap: 0;
   background: var(--el-fill-color-light);
 }

@@ -18,6 +18,6 @@ const router = useRouter()
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100vh;
+  height: calc(100vh - 28px);
 }
 </style>

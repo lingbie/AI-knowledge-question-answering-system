@@ -541,7 +541,7 @@ onBeforeUnmount(clearTimers)
 <style scoped>
 .kb-page {
   display: flex;
-  height: calc(100vh - 60px);
+  height: calc(100vh - 88px);
 }
 .kb-list {
   flex: 0 0 260px;

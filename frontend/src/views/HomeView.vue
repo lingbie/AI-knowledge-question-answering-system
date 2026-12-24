@@ -349,7 +349,7 @@ onMounted(async () => {
 .qa-page {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 60px);
+  height: calc(100vh - 88px);
   max-width: 1000px;
   margin: 0 auto;
 }

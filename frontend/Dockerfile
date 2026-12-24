@@ -5,7 +5,8 @@ FROM node:18-alpine AS build
 WORKDIR /app
 # 先装依赖（独立一层，源码改动时不重装）
 COPY package.json package-lock.json ./
-RUN npm ci
+# 国内部署：lockfile 中的 npm 官方源替换为 npmmirror 镜像加速
+RUN sed -i 's|https://registry.npmjs.org/|https://registry.npmmirror.com/|g' package-lock.json && npm ci
 
 COPY . .
 RUN npm run build
